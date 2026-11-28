@@ -4,6 +4,10 @@
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p build
+# `ui new` depends on this release: kUiRev is the version eskiu.toml gives.
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' eskiu.toml | head -1)
+grep -q "^const string kUiRev = \"v$version\";$" tools/ui/common.esk \
+    || { echo "FAIL tools/ui/common.esk: kUiRev is not v$version"; exit 1; }
 cc -c tests/heap.c -o build/heap.o
 eskiuc tests/model/main.esk -O2 --link-arg build/heap.o -o build/model
 build/model
