@@ -97,6 +97,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as the app's root (alerts and announcements too), and a prerendered first frame is laid out
   right to left before the module runs.
 
+### Fixed
+
+- `ui new` makes apps that depend on ui v0.8.0; the first 0.8.0 tag still wrote v0.7.0.
+  tools/ci.sh now checks that the version `ui new` writes is the package's.
+
 ## [0.7.0]
 
 Needs Eskiu 0.16.2 (it compiles with 0.16.1, but 0.16.2 passes `Style` by pointer, which
