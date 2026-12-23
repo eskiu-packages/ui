@@ -220,6 +220,57 @@ void built(string target, List<string>* sources) {
     fs_write_text(path.data, stamp_text(target, sources));
 }
 
+// A native object's dependency file, where the compiler lists what its source included
+// (-MMD): a header, or another source the native file includes, rebuilds it when edited.
+string native_dep_file(string object) {
+    String path;
+    String_appendf(&path, "%s.d", object);
+    return path.data;
+}
+
+// The flags that write it (GCC's options: clang, gcc, MinGW-w64).
+void native_dep_flags(Cmd* compile, string object) {
+    compile.add("-MMD"); compile.add("-MF"); compile.add(native_dep_file(object));
+}
+
+// The files OBJECT.d lists, onto inputs (fresh strings), and the .d itself, so an object made
+// without one (by an older ui, or never) is stale.
+void native_deps(string object, List<string>* inputs) {
+    string dep = native_dep_file(object);
+    inputs.push(dep);
+    String text;
+    defer String_free(&text);
+    if (fs_read_text(dep, &text) != 0) { return; }
+    // past "target:", by ": " so a Windows drive's colon is not taken for it
+    int64 at = String_find(&text, ": ", 0);
+    if (at < 0) { return; }
+    String word;
+    String_from(&word, "");
+    defer String_free(&word);
+    int64 i = at + 1;
+    while (i <= text.len) {
+        char c = i < text.len ? text.data[i] : (char)0;
+        char next = i + 1 < text.len ? text.data[i + 1] : (char)0;
+        if (c == '\\' && next == ' ') {
+            String_push(&word, ' ');
+            i += 2;
+            continue;
+        }
+        bool gap = c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '\r' || (c == '\\' && (next == '\n' || next == '\r'));
+        if (gap) {
+            if (word.len > 0) {
+                String path;
+                String_from(&path, word.data);
+                inputs.push(path.data);
+                String_clear(&word);
+            }
+        } else {
+            String_push(&word, c);
+        }
+        i++;
+    }
+}
+
 // What a build makes in build/ui/TARGET: "dev" (ui serve, UI_DEV=1), "test" (UI_TEST=1),
 // "release" or "build" (ui build, ui run).
 string build_kind() {

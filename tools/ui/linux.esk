@@ -141,6 +141,7 @@ string linux_executable(Project* p, string out, bool dev, string app) {
         String_appendf(&object, "%s/native-%s.o", out, native_object_name(sources.data[i].data));
         List<string> inputs;
         inputs.push(sources.data[i].data); inputs.push(header);
+        native_deps(object.data, &inputs);
         if (stale(object.data, &inputs)) {
             bool cpp = String_ends_with(&sources.data[i], ".cpp") == 1;
             string cc = env_get("CC");
@@ -150,9 +151,14 @@ string linux_executable(Project* p, string out, bool dev, string app) {
             compile.add("-O2"); compile.add("-fPIC"); compile.add("-I"); compile.add(join(p.ui.data, "hosts/linux"));
             for (j in 0..cflags.size) { compile.add(cflags.data[j].data); }
             compile.add("-c"); compile.add(sources.data[i].data); compile.add("-o"); compile.add(object.data);
+            native_dep_flags(&compile, object.data);
             compile.must(null);
             compile.free();
-            built(object.data, &inputs);
+            List<string> made;
+            made.push(sources.data[i].data); made.push(header);
+            native_deps(object.data, &made);
+            built(object.data, &made);
+            made.free();
         }
         inputs.free();
         native_objects.push(object);

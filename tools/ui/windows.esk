@@ -243,6 +243,7 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
         String_appendf(&object, "%s/native-%s.o", out, native_object_name(sources.data[i].data));
         List<string> inputs;
         inputs.push(sources.data[i].data); inputs.push(header);
+        native_deps(object.data, &inputs);
         if (stale(object.data, &inputs)) {
             Cmd compile;
             for (j in 0..compiler.size) { compile.add(compiler.data[j]); }
@@ -250,9 +251,14 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
             else { compile.add("-std=c++17"); }
             compile.add("-I"); compile.add(join(p.ui.data, "hosts/windows"));
             compile.add("-c"); compile.add(sources.data[i].data); compile.add("-o"); compile.add(object.data);
+            native_dep_flags(&compile, object.data);
             compile.must(null);
             compile.free();
-            built(object.data, &inputs);
+            List<string> made;
+            made.push(sources.data[i].data); made.push(header);
+            native_deps(object.data, &made);
+            built(object.data, &made);
+            made.free();
         }
         inputs.free();
         native_objects.push(object);
