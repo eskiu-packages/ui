@@ -172,13 +172,15 @@ string windows_windres(string cxx) {
     return ok ? out.data : "windres";
 }
 
-// The libraries the host and the app take from Windows.
+// The libraries the host and the app take from Windows (userenv: Rust's standard library in
+// wgpu-native asks it for the user's profile folder).
 void windows_libs(Cmd* link) {
     List<string> libs;
     defer libs.free();
     libs.push("-lcomctl32"); libs.push("-lgdiplus"); libs.push("-luxtheme"); libs.push("-ldwmapi"); libs.push("-lole32");
     libs.push("-loleaut32"); libs.push("-loleacc"); libs.push("-lshlwapi"); libs.push("-lshell32"); libs.push("-lwinhttp");
     libs.push("-lpsapi"); libs.push("-lws2_32"); libs.push("-luuid"); libs.push("-lpthread"); libs.push("-lbcrypt"); libs.push("-lntdll");
+    libs.push("-luserenv");
     for (i in 0..libs.size) { link.add(libs.data[i]); }
 }
 
