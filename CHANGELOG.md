@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   folders or shell patterns over a path), so a project can keep sources and downloadable
   content there without shipping them. Every platform's build and `ui publish`'s bundles
   follow it; the Xcode project copies a filtered folder.
+- `ui_memory_footprint()` (the process's memory in bytes) and `ui_thermal_state()` (nominal,
+  fair, serious or critical, from iOS, macOS and Android) in `<ui>` (`src/apis/device.esk`),
+  for an app that scales its work to the device.
 - `ui.toml` `[windows] libs`: system libraries a package's native code links on Windows
   (`["mfplat"]` links `-lmfplat`), as `[macos] frameworks` does on macOS.
 
@@ -22,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   host could link a stale object and miss a function added in the included file.
 - Windows builds link `userenv`, which wgpu-native's Rust standard library calls for the
   user's profile folder.
+- `ui_asset_path`'s description said it was null on the desktop; macOS, Linux and Windows
+  give the path next to the program.
 - `ui agent`'s screenshot on macOS draws a native view's picture (`UiNativeSnapshot`, a
   camera's frame) in the view's place among the layers, so the views the app draws over it
   (an overlay, a badge on the video) show in the screenshot as in the window. It was drawn

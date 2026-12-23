@@ -140,6 +140,23 @@ point, times 100: 300 on a 3x phone). A layout that changes with the size reads 
 bool wide = ui_window().width >= 700;
 ```
 
+## Memory and heat
+
+`ui_memory_footprint()` is the memory the app's process uses, in bytes: the footprint the
+system counts against the app on iOS and macOS, the resident set on Android and Linux, the
+private bytes on Windows, the WebAssembly heap on the web. It is cheap enough to read each
+frame, for a debug overlay or a cache that trims itself.
+
+`ui_thermal_state()` says how hot the device runs: `UI_THERMAL_NOMINAL`, `UI_THERMAL_FAIR`,
+`UI_THERMAL_SERIOUS` (the system slows the device down) or `UI_THERMAL_CRITICAL`. It comes
+from iOS and macOS's thermal state and Android's thermal status (Android 10 or later); Linux,
+Windows and the web do not say, so it stays nominal there. A game reads it every few seconds
+and does less when it rises:
+
+```eskiu
+int fps = ui_thermal_state() >= UI_THERMAL_SERIOUS ? 30 : 60;
+```
+
 ## Foreground
 
 `ui_is_active()` is false while the app is in the background on iOS and Android. A web page
