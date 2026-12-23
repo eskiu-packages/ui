@@ -15,8 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ui_memory_footprint()` (the process's memory in bytes) and `ui_thermal_state()` (nominal,
   fair, serious or critical, from iOS, macOS and Android) in `<ui>` (`src/apis/device.esk`),
   for an app that scales its work to the device.
-- `ui.toml` `[windows] libs`: system libraries a package's native code links on Windows
-  (`["mfplat"]` links `-lmfplat`), as `[macos] frameworks` does on macOS.
+- `ui.toml` `[windows] libs` and `[linux] libs`: system libraries a package's native code
+  links on Windows and Linux (`["mfplat"]` links `-lmfplat`), as `[macos] frameworks` does on
+  macOS.
 
 ### Fixed
 

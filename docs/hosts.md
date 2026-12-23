@@ -298,7 +298,7 @@ other hosts' to the point. Its parts:
 - **What is not native yet.** Haptics do nothing (no API). A screenshot (`ui agent`) is the
   window's content without an alert.
 
-ui.toml's `[linux]` table: `renderer` (`"web"` for the WebKitGTK host) and `window`. A
+ui.toml's `[linux]` table: `renderer` (`"web"` for the WebKitGTK host), `window` and `libs`. A
 release (`ui release linux`) is a `.tar.gz` of the program, its assets and its icon.
 
 ### The WebKitGTK host

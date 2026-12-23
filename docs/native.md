@@ -356,6 +356,7 @@ NSLocationUsageDescription = "Shows tasks near you"
 [linux]
 renderer = "web"                 # the WebKitGTK host instead of GTK 4 (as --webview)
 window = "430x880"               # the window's size in points (default 900x700)
+libs = ["X11"]                   # system libraries to link (-lX11), on a Linux machine
 
 [windows]
 renderer = "web"                 # the WebView2 host instead of Win32 (as --webview)
