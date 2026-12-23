@@ -41,7 +41,7 @@ jobs:
           mkdir -p "$HOME/.eskiu"
           url="https://github.com/eskiu-lang/eskiu/releases/latest/download/${{ matrix.eskiuc }}"
           if [ "${{ matrix.plat }}" = windows-x86_64 ]; then
-            curl -fsSL -o eskiuc.zip "$url" && unzip -q eskiuc.zip -d "$HOME/.eskiu"
+            curl -fsSL -o eskiuc.zip "$url" && /c/Windows/System32/tar.exe -xf eskiuc.zip -C "$(cygpath -w "$HOME/.eskiu")"
             cygpath -w "$HOME/.eskiu/bin" >> "$GITHUB_PATH"
           else
             curl -fsSL "$url" | tar -xz -C "$HOME/.eskiu"
