@@ -6,8 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `ui.toml` `[assets]`: `include` and `exclude` name what of `assets/` the app carries (files,
+  folders or shell patterns over a path), so a project can keep sources and downloadable
+  content there without shipping them. Every platform's build and `ui publish`'s bundles
+  follow it; the Xcode project copies a filtered folder.
+
 ### Fixed
 
+- A native source is compiled again when a file it includes changes (a header, or another
+  source it `#include`s): the compiler's dependency file (`-MMD`) is part of its stamp. A dev
+  host could link a stale object and miss a function added in the included file.
+- Windows builds link `userenv`, which wgpu-native's Rust standard library calls for the
+  user's profile folder.
 - `ui agent`'s screenshot on macOS draws a native view's picture (`UiNativeSnapshot`, a
   camera's frame) in the view's place among the layers, so the views the app draws over it
   (an overlay, a badge on the video) show in the screenshot as in the window. It was drawn
