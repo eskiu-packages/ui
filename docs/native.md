@@ -329,6 +329,10 @@ API_URL = "https://api.example.com" # over [env] in `ui release` builds
 background = "#101820"           # the launch screen's color (below)
 image = "splash.png"             # centered on it
 
+[assets]
+include = ["fonts", "ui/*.png"]  # what of assets/ the app carries (default: all of it)
+exclude = ["ui/drafts"]          # taken out of that
+
 [web]
 base = "/tasks/"                 # where the page is served from (default "/")
 
@@ -366,6 +370,13 @@ features = ["android.hardware.camera.ar"]   # <uses-feature>: Google Play lists 
 [android.meta_data]
 "com.google.ar.core" = "optional"   # <meta-data> in the manifest's <application>
 ```
+
+`[assets]` keeps out of the app what `assets/` holds for other uses (sources, files a
+download brings later). Each entry is a file or folder of `assets/`, or a shell pattern over
+a file's path or a folder's (`*`, `?`, `[a-z]`); a file goes in when an `include` entry takes
+it (or there is no `include`) and no `exclude` entry does. Every platform's build and `ui
+publish`'s bundles follow it. A file left out after a build that had it stays in that build's
+folder until it is cleaned.
 
 Values are strings and arrays of strings, and a table's key may take an inline table of
 them. `[android.meta_data]` adds a `<meta-data android:name="NAME" android:value="VALUE"/>`
