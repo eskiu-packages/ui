@@ -213,6 +213,18 @@ string Project_entry(Project* self) {
             String_appendf(&root, "%s/", self.root.data);
             String_appendf(&text, "#define UI_SOURCE_ROOT %s\n", esk_literal(root.data));
             String_free(&root);
+            // On Windows src/main.esk is imported relative to build/ui ("../../src/main.esk"), so
+            // the compiler names the app's files <build>/../../src/...: that prefix is the root too.
+            string main_esk = join(self.root.data, "src/main.esk");
+            string rel = import_path(build, main_esk);
+            int64 tail = (int64)strlen("src/main.esk");
+            int64 rlen = (int64)strlen(rel);
+            if (strcmp(rel, main_esk) != 0 && rlen >= tail && strcmp((string)((*char)rel + rlen - tail), "src/main.esk") == 0) {
+                String alt;
+                String_appendf(&alt, "%s/%.*s", build, (int)(rlen - tail), rel);
+                String_appendf(&text, "#define UI_SOURCE_IMPORT_ROOT %s\n", esk_literal(alt.data));
+                String_free(&alt);
+            }
         }
     }
     String_appendf(&text, "import \"%s\";\nimport \"%s\";\n",

@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Windows: positions in the app's code show from its root (`src/main.esk:25:9`) when the
+  project and its build share a drive. The tool imports `src/main.esk` relative to `build/ui`
+  there, so the compiler named the file `build/ui/../../src/main.esk`, and `ui test`, `ui
+  agent` and error messages did not take it as the app's own.
 - A native source is compiled again when a file it includes changes (a header, or another
   source it `#include`s): the compiler's dependency file (`-MMD`) is part of its stamp. A dev
   host could link a stale object and miss a function added in the included file.

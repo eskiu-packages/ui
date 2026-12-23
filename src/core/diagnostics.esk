@@ -88,8 +88,17 @@ void ui_fail_node(string message, *Node node) {
 #define UI_SOURCE_ROOT ""
 #endif
 
+// The same root as the compiler names files imported through build/ui on Windows
+// (<build>/../../), from the ui tool.
+#ifndef UI_SOURCE_IMPORT_ROOT
+#define UI_SOURCE_IMPORT_ROOT ""
+#endif
+
 // A position's file as shown: under the app's root, from there (internal).
 string _ui_source_file(string file) {
+    string alt = UI_SOURCE_IMPORT_ROOT;
+    int64 m = (int64)strlen(alt);
+    if (file != null && m > 0 && strncmp(file, alt, (size_t)m) == 0) { return (string)((*char)file + m); }
     string root = UI_SOURCE_ROOT;
     int64 n = (int64)strlen(root);
     if (file != null && n > 0 && strncmp(file, root, (size_t)n) == 0) { return (string)((*char)file + n); }
