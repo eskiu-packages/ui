@@ -41,6 +41,22 @@ string linux_cxx() {
     return cxx != null && cxx[0] != 0 ? cxx : "c++";
 }
 
+// The system libraries ui.toml's [linux] libs names (a package's native code: "X11" links
+// -lX11), on a Linux machine only: a GTK build elsewhere (Homebrew's) has no X11 or Wayland.
+void linux_libs(Project* p, Cmd* link) {
+#ifdef __linux__
+    List<string> extra;
+    defer extra.free();
+    p.config.all("linux.libs", &extra);
+    for (i in 0..extra.size) {
+        String flag;
+        String_appendf(&flag, "-l%s", extra.data[i]);
+        link.add(flag.data);
+        String_free(&flag);
+    }
+#endif
+}
+
 // pkg-config's flags for GTK 4 (and fontconfig and Pango's, which the host registers font
 // files with), split into `out`.
 void linux_gtk_flags(string which, List<String>* out) {
@@ -194,6 +210,7 @@ string linux_executable(Project* p, string out, bool dev, string app) {
     defer fs_list_free(&libs);
     linux_gtk_flags("--libs", &libs);
     for (i in 0..libs.size) { link.add(libs.data[i].data); }
+    linux_libs(p, &link);
     link.add("-lm"); link.add("-lpthread");
 #ifndef __APPLE__
     link.add("-ldl");
@@ -243,6 +260,7 @@ void linux_core(Project* p, string out, string app, string executable) {
     String_appendf(&platform, "linux-%s", linux_arch());
     p.native_archives(platform.data, &archives);
     for (i in 0..archives.size) { link.add(archives.data[i].data); }
+    linux_libs(p, &link);
     link.add("-o"); link.add(library);
     link.must(null);
     link.free();
