@@ -451,8 +451,25 @@ extern "C" char *ui_host_asset_path(const char *name) {
     return path.empty() ? nullptr : strdup(path.c_str());
 }
 
-// ui_memory_footprint: memoryBytes (host_main.inc). Linux does not say how hot it runs.
-static double memoryBytes(void);
+// The process's memory: its resident set (its footprint on macOS).
+static double memoryBytes(void) {
+#ifdef __APPLE__
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return 0;
+    return (double)info.phys_footprint;
+#else
+    FILE *file = fopen("/proc/self/statm", "r");
+    long pages = 0, resident = 0;
+    if (file) {
+        if (fscanf(file, "%ld %ld", &pages, &resident) != 2) resident = 0;
+        fclose(file);
+    }
+    return (double)resident * (double)sysconf(_SC_PAGESIZE);
+#endif
+}
+
+// ui_memory_footprint: memoryBytes. Linux does not say how hot it runs.
 extern "C" double ui_host_memory(void) { return memoryBytes(); }
 extern "C" int ui_host_thermal(void) { return 0; }
 

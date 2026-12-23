@@ -369,24 +369,6 @@ static bool driverHostRequest(const std::string &request, std::string &answer) {
     return true;
 }
 
-// The process's memory: its resident set (its footprint on macOS).
-static double memoryBytes(void) {
-#ifdef __APPLE__
-    task_vm_info_data_t info;
-    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return 0;
-    return (double)info.phys_footprint;
-#else
-    FILE *file = fopen("/proc/self/statm", "r");
-    long pages = 0, resident = 0;
-    if (file) {
-        if (fscanf(file, "%ld %ld", &pages, &resident) != 2) resident = 0;
-        fclose(file);
-    }
-    return (double)resident * (double)sysconf(_SC_PAGESIZE);
-#endif
-}
-
 // Whether the node shows: in the window, not hidden, not invisible.
 static bool shows(Node *node) {
     if (!node->box || !gtk_widget_get_mapped(node->box)) return false;
