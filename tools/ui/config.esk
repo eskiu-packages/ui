@@ -17,6 +17,10 @@
 //   background = "#101820"               the launch screen's color
 //   image = "splash.png"                 centered on it, a third of its pixels in points
 //
+//   [assets]
+//   include = ["fonts", "ui/*.png"]     what of assets/ the app carries (default: all of it)
+//   exclude = ["ui/drafts"]              taken out of that
+//
 //   [web]
 //   base = "/tasks/"                     where the page is served from (default "/")
 //   prerender = false                    no prerendered first frame in index.html

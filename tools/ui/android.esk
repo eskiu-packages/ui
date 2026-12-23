@@ -305,7 +305,7 @@ string build_android(Project* p) {
     apk_inputs.push(host_library); apk_inputs.push(join(out, "classes.dex")); apk_inputs.push(manifest_path);
     List<String> asset_files;
     defer fs_list_free(&asset_files);
-    fs_glob(join(p.root.data, "assets/**/*"), &asset_files);
+    p.asset_files(&asset_files);
     for (i in 0..asset_files.size) { apk_inputs.push(asset_files.data[i].data); }
     if (app_icon(p) != null) { apk_inputs.push(join(res, "mipmap-xxxhdpi/ic_launcher.png")); }
     string splash = splash_image(p);

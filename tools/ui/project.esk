@@ -222,12 +222,111 @@ string Project_entry(Project* self) {
     return entry;
 }
 
+// Whether `entry` of [assets] include or exclude takes the asset `name` (its path in assets/,
+// '/' between directories): the file itself, a directory it is in, or a shell pattern over the
+// path or over a directory it is in ("ui/*", "audio/*.wav", fs_match's).
+bool asset_entry_takes(string entry, string name) {
+    String e;
+    defer String_free(&e);
+    String_from(&e, entry);
+    while (e.len > 0 && e.data[e.len - 1] == '/') { e.len--; e.data[e.len] = (char)0; }
+    if (e.len == 0) { return true; }
+    if (fs_match(e.data, name) == 1) { return true; }
+    String dir;
+    defer String_free(&dir);
+    String_from(&dir, name);
+    for (int64 k = dir.len - 1; k > 0; k--) {
+        if (dir.data[k] != '/') { continue; }
+        dir.data[k] = (char)0;
+        if (fs_match(e.data, dir.data) == 1) { return true; }
+    }
+    return false;
+}
+
+// Whether the app carries the asset `name` (its path in assets/): what [assets] include names
+// (every asset without it), less what [assets] exclude names.
+bool Project_ships_asset(Project* self, string name) {
+    List<string> include;
+    defer include.free();
+    self.config.all("assets.include", &include);
+    bool taken = include.size == 0;
+    for (i in 0..include.size) {
+        if (asset_entry_takes(include.data[i], name)) { taken = true; break; }
+    }
+    if (!taken) { return false; }
+    List<string> exclude;
+    defer exclude.free();
+    self.config.all("assets.exclude", &exclude);
+    for (i in 0..exclude.size) {
+        if (asset_entry_takes(exclude.data[i], name)) { return false; }
+    }
+    return true;
+}
+
+// Whether ui.toml's [assets] leaves any asset out (include or exclude).
+bool Project_filters_assets(Project* self) {
+    List<string> entries;
+    defer entries.free();
+    self.config.all("assets.include", &entries);
+    self.config.all("assets.exclude", &entries);
+    return entries.size > 0;
+}
+
+// The asset files the app carries, as full paths: the build's inputs.
+void Project_asset_files(Project* self, List<String>* out) {
+    string assets = join(self.root.data, "assets");
+    List<String> all;
+    defer fs_list_free(&all);
+    fs_glob(join(assets, "**/*"), &all);
+    int64 skip = (int64)strlen(assets) + 1;
+    for (i in 0..all.size) {
+        if (fs_is_dir(all.data[i].data) == 1) { continue; }
+        String name;
+        String_from(&name, all.data[i].data + skip);
+        String_replace_all(&name, "\\", "/");
+        if (Project_ships_asset(self, name.data)) {
+            String path;
+            String_from(&path, all.data[i].data);
+            out.push(path);
+        }
+        String_free(&name);
+    }
+}
+
 // The project's assets (images and other files the app loads by name, subdirectories
-// included: "fonts/VT323.ttf") into `dir`.
+// included: "fonts/VT323.ttf") into `dir`: those ui.toml's [assets] lets the app carry.
 void Project_copy_assets(Project* self, string dir) {
     string assets = join(self.root.data, "assets");
     if (fs_is_dir(assets) != 1) { return; }
-    copy_tree(assets, dir);
+    copy_assets_tree(self, assets, dir, "");
+}
+
+// copy_tree for assets: `prefix` is `from`'s path in assets/ ("" or "fonts/").
+void copy_assets_tree(Project* p, string from, string to, string prefix) {
+    List<String> names;
+    defer fs_list_free(&names);
+    fs_list_dir(from, &names);
+    for (i in 0..names.size) {
+        string source = join(from, names.data[i].data);
+        String name;
+        String_appendf(&name, "%s%s", prefix, names.data[i].data);
+        if (fs_is_dir(source) == 1) {
+            String_append(&name, "/");
+            string target = join(to, names.data[i].data);
+            copy_assets_tree(p, source, target, name.data);
+            free(target);
+        } else if (Project_ships_asset(p, name.data)) {
+            string target = join(to, names.data[i].data);
+            fs_mkdir_p(to);
+            FileStat a;
+            FileStat b;
+            bool same = fs_stat(source, &a) == 0 && fs_stat(target, &b) == 0 && a.size == b.size && b.mtime >= a.mtime;
+            if (!same) { fs_copy(source, target); }
+            free(target);
+        }
+        String_free(&name);
+        free(source);
+    }
 }
 
 // `from` into `to`, subdirectories included; a file already there with the same size and

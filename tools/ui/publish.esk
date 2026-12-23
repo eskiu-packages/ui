@@ -121,7 +121,7 @@ void updates_assets(Project* p, string dir, string prefix, List<String>* out) {
             String_append(&name, "/");
             updates_assets(p, full, name.data, out);
             String_free(&name);
-        } else if (updates_included(p, name.data)) {
+        } else if (p.ships_asset(name.data) && updates_included(p, name.data)) {
             out.push(name);
         } else {
             String_free(&name);

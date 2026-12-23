@@ -265,7 +265,7 @@ string build_ios(Project* p) {
     for (i in 0..native_objects.size) { exe_inputs.push(native_objects.data[i].data); }
     List<String> asset_files;
     defer fs_list_free(&asset_files);
-    fs_glob(join(p.root.data, "assets/**/*"), &asset_files);
+    p.asset_files(&asset_files);
     for (i in 0..asset_files.size) { exe_inputs.push(asset_files.data[i].data); }
     string splash = splash_image(p);
     if (splash != null) { exe_inputs.push(splash); }
