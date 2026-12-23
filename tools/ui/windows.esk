@@ -173,8 +173,9 @@ string windows_windres(string cxx) {
 }
 
 // The libraries the host and the app take from Windows (userenv: Rust's standard library in
-// wgpu-native asks it for the user's profile folder).
-void windows_libs(Cmd* link) {
+// wgpu-native asks it for the user's profile folder), and those ui.toml's [windows] libs adds
+// (a package's native code: "mfplat" links libmfplat).
+void windows_libs(Project* p, Cmd* link) {
     List<string> libs;
     defer libs.free();
     libs.push("-lcomctl32"); libs.push("-lgdiplus"); libs.push("-luxtheme"); libs.push("-ldwmapi"); libs.push("-lole32");
@@ -182,6 +183,15 @@ void windows_libs(Cmd* link) {
     libs.push("-lpsapi"); libs.push("-lws2_32"); libs.push("-luuid"); libs.push("-lpthread"); libs.push("-lbcrypt"); libs.push("-lntdll");
     libs.push("-luserenv");
     for (i in 0..libs.size) { link.add(libs.data[i]); }
+    List<string> extra;
+    defer extra.free();
+    p.config.all("windows.libs", &extra);
+    for (i in 0..extra.size) {
+        String flag;
+        String_appendf(&flag, "-l%s", extra.data[i]);
+        link.add(flag.data);
+        String_free(&flag);
+    }
 }
 
 // The file the dev host polls: it holds the newest DLL's path.
@@ -289,7 +299,7 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
     for (i in 0..native_objects.size) { link.add(native_objects.data[i].data); }
     for (i in 0..objects.size) { link.add(objects.data[i].data); }
     link.add("-mwindows"); link.add("-static");
-    windows_libs(&link);
+    windows_libs(p, &link);
     link.add("-o"); link.add(binary);
     link.must(null);
     link.free();
@@ -323,7 +333,7 @@ void windows_core(Project* p, string out, string app, string cxx) {
     p.native_archives("windows-x86_64", &archives);
     for (i in 0..archives.size) { link.add(archives.data[i].data); }
     link.add(join(out, "host.dll.a"));
-    windows_libs(&link);
+    windows_libs(p, &link);
     link.add("-o"); link.add(library);
     link.must(null);
     link.free();

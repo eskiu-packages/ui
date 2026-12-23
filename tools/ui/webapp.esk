@@ -227,7 +227,7 @@ string build_webapp_windows(Project* p) {
     cc.add("-I"); cc.add(join(sdk, "build/native/include"));
     cc.add(join(p.ui.data, "hosts/windows/webapp.cpp")); cc.add(object); cc.add(resource);
     cc.add("-static");
-    windows_libs(&cc);
+    windows_libs(p, &cc);
     cc.add("-lcomdlg32"); cc.add("-o"); cc.add(binary);
     cc.must(null);
     cc.free();
