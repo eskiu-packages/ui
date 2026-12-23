@@ -4,7 +4,7 @@ All notable changes to ui are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.8.1] - 2026-12-23
 
 ### Added
 
@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ui.toml` `[windows] libs` and `[linux] libs`: system libraries a package's native code
   links on Windows and Linux (`["mfplat"]` links `-lmfplat`), as `[macos] frameworks` does on
   macOS.
+
+### Changed
+
+- `ui new` writes projects that depend on v0.8.1.
 
 ### Fixed
 
@@ -33,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (an overlay, a badge on the video) show in the screenshot as in the window. It was drawn
   after every layer, over them.
 
-## [0.8.0] - 2026-11-26
+## [0.8.0]
 
 ### Added
 
