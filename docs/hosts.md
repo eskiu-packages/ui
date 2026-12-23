@@ -384,7 +384,8 @@ other hosts' to the point.
 - **What is not native yet.** A vertical scroll bar takes its width from the scroll's content
   when it shows; haptics do nothing.
 
-ui.toml's `[windows]` table: `renderer` (`"web"` for the WebView2 host) and `window`.
+ui.toml's `[windows]` table: `renderer` (`"web"` for the WebView2 host), `window` and `libs`
+(system libraries a package's native code links).
 
 ### The WebView2 host
 

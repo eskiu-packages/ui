@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   folders or shell patterns over a path), so a project can keep sources and downloadable
   content there without shipping them. Every platform's build and `ui publish`'s bundles
   follow it; the Xcode project copies a filtered folder.
+- `ui.toml` `[windows] libs`: system libraries a package's native code links on Windows
+  (`["mfplat"]` links `-lmfplat`), as `[macos] frameworks` does on macOS.
 
 ### Fixed
 
