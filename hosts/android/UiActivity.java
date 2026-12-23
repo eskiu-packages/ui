@@ -433,6 +433,14 @@ public final class UiActivity extends Activity {
     public float scale() { return density(); }
     // ui_asset_path: an asset copied out of the APK into the cache, once per install of the app
     // (the copy is made again when the app was updated since); null when there is no such asset.
+    // ui_thermal_state: PowerManager's status (Android 10) as iOS's four states: light is fair,
+    // moderate serious, severe and above critical.
+    public int thermal() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return 0;
+        android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
+        int status = power == null ? 0 : power.getCurrentThermalStatus();
+        return status <= 0 ? 0 : (status >= 3 ? 3 : status);
+    }
     public String assetPath(String name) {
         java.io.File file = new java.io.File(new java.io.File(getCacheDir(), "ui-assets"), name);
         long installed = 0;

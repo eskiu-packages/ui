@@ -19,6 +19,8 @@
 static void ui_core_error(const char *message) { __android_log_print(ANDROID_LOG_ERROR, "ui", "%s", message); }
 #endif
 
+#include <cstdio>
+#include <unistd.h>
 static JNIEnv *env;
 static jobject activity;
 static JavaVM *vm;
@@ -54,7 +56,7 @@ static YGDirection direction = YGDirectionLTR;
 static const int kUnset = -1000000;
 static jclass activityClass;
 static jobject classLoader;
-static jmethodID namedMethod, emitMethod, loadClassMethod, timerStartMethod, timerStopMethod, windowMethod, framesMethod, assetPathMethod;
+static jmethodID namedMethod, emitMethod, loadClassMethod, timerStartMethod, timerStopMethod, windowMethod, framesMethod, assetPathMethod, thermalMethod;
 static void checked() { if (env->ExceptionCheck()) { env->ExceptionDescribe(); std::abort(); } }
 static YGSize measure(YGNodeConstRef node, float width, YGMeasureMode wm, float height, YGMeasureMode hm) {
     int id = static_cast<int>(reinterpret_cast<intptr_t>(YGNodeGetContext(node)));
@@ -118,6 +120,22 @@ extern "C" char *ui_host_asset_path(const char *name) {
     env->ReleaseStringUTFChars(path, chars);
     env->DeleteLocalRef(path);
     return copy;
+}
+// ui_memory_footprint: the resident set.
+extern "C" double ui_host_memory(void) {
+    FILE *file = fopen("/proc/self/statm", "r");
+    long pages = 0, resident = 0;
+    if (file) {
+        if (fscanf(file, "%ld %ld", &pages, &resident) != 2) resident = 0;
+        fclose(file);
+    }
+    return (double)resident * (double)sysconf(_SC_PAGESIZE);
+}
+// ui_thermal_state: PowerManager's thermal status (UiActivity.thermal).
+extern "C" int ui_host_thermal(void) {
+    int state = env->CallIntMethod(activity, thermalMethod);
+    checked();
+    return state;
 }
 extern "C" void ui_host_apply(int op, int id, int generation, int parent, int before, int kind, const char *text) {
     if (op == 1) {
@@ -343,6 +361,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeStart(JNIEn
     timerStopMethod = env->GetMethodID(cls, "timerStop", "(I)V");
     framesMethod = env->GetMethodID(cls, "frames", "(Z)V");
     assetPathMethod = env->GetMethodID(cls, "assetPath", "(Ljava/lang/String;)Ljava/lang/String;");
+    thermalMethod = env->GetMethodID(cls, "thermal", "()I");
     windowMethod = env->GetMethodID(cls, "windowOf", "(I)J");
     emitMethod = env->GetStaticMethodID(cls, "emit", "(Ljava/lang/String;Ljava/lang/String;)V");
     activityClass = (jclass)env->NewGlobalRef(cls);

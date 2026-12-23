@@ -351,12 +351,7 @@ static std::string driverCarry(const std::string &d) {
         return "";
     }
     if (op == "logs") return driverLogs();
-    if (op == "perf") {
-        task_vm_info_data_t info;
-        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-        if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return driverPerf(0);
-        return driverPerf((double)info.phys_footprint);
-    }
+    if (op == "perf") return driverPerf(ui_host_memory());
     if (op == "layout") {
         std::string rows;
         char line[160];

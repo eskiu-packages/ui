@@ -16,9 +16,9 @@ bool _ui_has_asset_host;
 
 // A file of the app's assets/ ("sprites/atlas.webp") as a path <fs> and the packages that
 // read files (<canvas>, <audio>) can open: in the bundle on iOS, copied out of the APK into
-// the app's cache on Android (once per install of the app). Null on the web and the desktop,
-// which serve the assets by URL, for a file that is not there, and outside a host. The caller
-// frees the path.
+// the app's cache on Android (once per install of the app), next to the program on macOS
+// (the bundle), Linux and Windows. Null on the web, which serves the assets by URL, for a file
+// that is not there, and outside a host. The caller frees the path.
 string ui_asset_path(string name) {
 #ifdef UI_UPDATES
     // A file the bundle in use changed (src/apis/updates.esk).

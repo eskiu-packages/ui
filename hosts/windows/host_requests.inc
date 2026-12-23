@@ -37,6 +37,15 @@ extern "C" char *ui_host_asset_path(const char *name) {
     return strdup(narrow(path.c_str()).c_str());
 }
 
+// ui_memory_footprint: the process's private bytes. Windows does not say how hot it runs.
+extern "C" double ui_host_memory(void) {
+    PROCESS_MEMORY_COUNTERS_EX counters = {};
+    counters.cb = sizeof counters;
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&counters, sizeof counters)) return 0;
+    return (double)counters.PrivateUsage;
+}
+extern "C" int ui_host_thermal(void) { return 0; }
+
 // The display clock for use_frame: a 60 Hz timer.
 static bool framesOn;
 extern "C" void ui_host_frames(int on) {

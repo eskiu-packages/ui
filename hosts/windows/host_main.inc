@@ -117,12 +117,7 @@ static std::string driverCarry(const std::string &d) {
         return "";
     }
     if (op == "logs") return driverLogs();
-    if (op == "perf") {
-        PROCESS_MEMORY_COUNTERS_EX counters = {};
-        counters.cb = sizeof counters;
-        if (!GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&counters, sizeof counters)) return driverPerf(0);
-        return driverPerf((double)counters.PrivateUsage);
-    }
+    if (op == "perf") return driverPerf(ui_host_memory());
     if (op == "layout") {
         std::string rows;
         char line[160];

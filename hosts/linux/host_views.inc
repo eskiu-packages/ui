@@ -451,6 +451,11 @@ extern "C" char *ui_host_asset_path(const char *name) {
     return path.empty() ? nullptr : strdup(path.c_str());
 }
 
+// ui_memory_footprint: memoryBytes (host_main.inc). Linux does not say how hot it runs.
+static double memoryBytes(void);
+extern "C" double ui_host_memory(void) { return memoryBytes(); }
+extern "C" int ui_host_thermal(void) { return 0; }
+
 // The display clock for use_frame: the window's frame clock.
 static guint clockSource;
 static gboolean onFrameClock(GtkWidget *, GdkFrameClock *clock, gpointer) {

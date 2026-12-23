@@ -1,0 +1,43 @@
+// Device: what the system says about the app's process and the hardware it runs on, for an
+// app that scales its work to it (a game that lowers its frame rate when the phone heats up).
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// How hot the device runs, as the system reports it (ui_thermal_state).
+const int UI_THERMAL_NOMINAL = 0;
+// Warmer than usual: fine for now.
+const int UI_THERMAL_FAIR = 1;
+// Hot: the system slows the device down; an app should do less (frame rate, effects).
+const int UI_THERMAL_SERIOUS = 2;
+// Very hot: the system throttles hard; an app should do as little as it can.
+const int UI_THERMAL_CRITICAL = 3;
+
+fn()->int64 _ui_memory_host;
+fn()->int _ui_thermal_host;
+bool _ui_has_device_host;
+
+// The memory the app's process uses, in bytes: its footprint on iOS and macOS (what the
+// system counts against it), its resident set on Android and Linux, its private bytes on
+// Windows, the WebAssembly heap on the web. 0 outside a host. Cheap enough to read each frame.
+int64 ui_memory_footprint() {
+    if (!_ui_has_device_host) { return 0; }
+    return _ui_memory_host();
+}
+
+// How hot the device runs (UI_THERMAL_NOMINAL to UI_THERMAL_CRITICAL): iOS and macOS's
+// thermal state, Android's thermal status (Android 10 or later). Always UI_THERMAL_NOMINAL
+// on Linux, Windows and the web, which do not say, and outside a host. Read it every few
+// seconds; it changes slowly.
+int ui_thermal_state() {
+    if (!_ui_has_device_host) { return UI_THERMAL_NOMINAL; }
+    int state = _ui_thermal_host();
+    if (state < UI_THERMAL_NOMINAL) { return UI_THERMAL_NOMINAL; }
+    if (state > UI_THERMAL_CRITICAL) { return UI_THERMAL_CRITICAL; }
+    return state;
+}
+
+// The host's side: how it reads the two (hosts/bridge.esk).
+void ui_set_device_host(escaping fn()->int64 memory, escaping fn()->int thermal) {
+    _ui_memory_host = memory;
+    _ui_thermal_host = thermal;
+    _ui_has_device_host = true;
+}

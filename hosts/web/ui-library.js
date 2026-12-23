@@ -60,6 +60,9 @@ mergeInto(LibraryManager.library, {
   // The display clock for use_frame: requestAnimationFrame while it is on.
   // The web serves the assets by URL: no paths (ui_asset_path is null).
   ui_host_asset_path: function(name) { return 0; },
+  // ui_memory_footprint: the WebAssembly heap. The web does not say how hot it runs.
+  ui_host_memory: function() { return HEAP8.length; },
+  ui_host_thermal: function() { return 0; },
   ui_host_frames: function(on) {
     if (!on) {
       if (Module['uiFrame']) cancelAnimationFrame(Module['uiFrame']);

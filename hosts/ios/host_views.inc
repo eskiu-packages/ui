@@ -16,6 +16,17 @@ extern "C" char *ui_host_asset_path(const char *name) {
     return strdup(path.fileSystemRepresentation);
 }
 
+// ui_memory_footprint: the footprint the system counts against the app.
+extern "C" double ui_host_memory(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return 0;
+    return (double)info.phys_footprint;
+}
+
+// ui_thermal_state: NSProcessInfoThermalState runs nominal, fair, serious, critical (0 to 3).
+extern "C" int ui_host_thermal(void) { return (int)NSProcessInfo.processInfo.thermalState; }
+
 extern "C" void ui_host_frames(int on) {
     if (!on) { [clockLink invalidate]; clockLink = nil; return; }
     if (clockLink) return;
