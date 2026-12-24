@@ -449,7 +449,11 @@ static bool httpGet(const std::wstring &url, const std::string &method, const st
     bool ok = false;
     if (request) {
         std::wstring extra = wide(headers.c_str());
-        for (size_t at; (at = extra.find(L"\n")) != std::wstring::npos;) extra.replace(at, 1, L"\r\n"), extra.insert(at, L"");
+        // Each line ends in CR LF for WinHTTP; a line that already does is kept.
+        for (size_t at = 0; (at = extra.find(L'\n', at)) != std::wstring::npos; at += 2) {
+            if (at > 0 && extra[at - 1] == L'\r') { at -= 1; continue; }
+            extra.replace(at, 1, L"\r\n");
+        }
         std::string sent = body ? *body : std::string();
         ok = WinHttpSendRequest(request, extra.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : extra.c_str(), extra.empty() ? 0 : (DWORD)-1L,
                                 sent.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)sent.data(), (DWORD)sent.size(), (DWORD)sent.size(), 0) &&
