@@ -65,6 +65,7 @@ string build_windows_webview(Project* p) {
     string binary = join(out, exe_name.data);
     string sdk = webview2_sdk();
     string include = join(sdk, "build/native/include");
+    windows_app_header(p, out);
     bool msvc = false;
     string cxx = windows_cxx(&msvc);
     Cmd cmd;
@@ -77,6 +78,9 @@ string build_windows_webview(Project* p) {
         String inc;
         String_appendf(&inc, "/I%s", include);
         cmd.add(inc.data);
+        String app_inc;
+        String_appendf(&app_inc, "/I%s", out);
+        cmd.add(app_inc.data);
         String obj;
         String_appendf(&obj, "/Fo%s\\", out);
         cmd.add(obj.data);
@@ -89,7 +93,7 @@ string build_windows_webview(Project* p) {
     } else {
         cmd.add("-std=c++17"); cmd.add("-O2"); cmd.add("-mwindows");
         if (ui_release) { cmd.add("-DUI_RELEASE"); }
-        cmd.add("-I"); cmd.add(include);
+        cmd.add("-I"); cmd.add(include); cmd.add("-I"); cmd.add(out);
         cmd.add(join(p.ui.data, "hosts/windows/webview.cpp"));
         cmd.add("-static"); cmd.add("-static-libgcc"); cmd.add("-static-libstdc++");
         cmd.add("-lole32"); cmd.add("-luser32"); cmd.add("-lshell32"); cmd.add("-lshlwapi"); cmd.add("-luuid"); cmd.add("-lwinhttp");
@@ -218,10 +222,11 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
     defer fs_list_free(&host_parts);
     fs_glob(join(p.ui.data, "hosts/windows/*.inc"), &host_parts);
     for (i in 0..host_parts.size) { host_sources.push(host_parts.data[i].data); }
+    host_sources.push(windows_app_header(p, out));
     if (stale(host, &host_sources)) {
         Cmd cmd;
         for (i in 0..compiler.size) { cmd.add(compiler.data[i]); }
-        cmd.add("-std=c++17"); cmd.add("-I"); cmd.add(yoga_source());
+        cmd.add("-std=c++17"); cmd.add("-I"); cmd.add(yoga_source()); cmd.add("-I"); cmd.add(out);
         if (dev) { cmd.add("-DUI_RELOAD"); }
         // The driver's channel (hosts/driver.h), in a dev or test build only.
         if (test) { cmd.add("-DUI_TEST"); }
@@ -230,14 +235,15 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
         cmd.free();
         built(host, &host_sources);
     }
-    // The manifest: common controls 6, the DPI awareness, the Windows versions it knows.
+    // The manifest (common controls 6, the DPI awareness, the Windows versions it knows) and
+    // the version resource with the app's name (windows_app.esk).
     string resource = join(out, "host-res.o");
     List<string> res_sources;
     defer res_sources.free();
-    res_sources.push(join(p.ui.data, "hosts/windows/host.rc")); res_sources.push(join(p.ui.data, "hosts/windows/host.manifest"));
+    res_sources.push(windows_app_rc(p, out)); res_sources.push(join(p.ui.data, "hosts/windows/host.manifest"));
     if (stale(resource, &res_sources)) {
         Cmd rc;
-        rc.add(windows_windres(cxx)); rc.add("-I"); rc.add(join(p.ui.data, "hosts/windows"));
+        rc.add(windows_windres(cxx));
         rc.add("-i"); rc.add(res_sources.data[0]); rc.add("-o"); rc.add(resource);
         rc.must(null);
         rc.free();

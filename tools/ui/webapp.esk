@@ -204,14 +204,15 @@ string build_webapp_windows(Project* p) {
     string cxx = windows_native_cxx();
     string object = join(out, ui_release ? "webapp-release.o" : "webapp.o");
     webapp_compile(p, "x86_64-w64-windows-gnu", object);
-    // The manifest: the DPI awareness and common controls 6, as the Win32 host's.
+    // The manifest (the DPI awareness and common controls 6, as the Win32 host's) and the
+    // version resource with the app's name.
     string resource = join(out, "webapp-res.o");
     List<string> res_sources;
     defer res_sources.free();
-    res_sources.push(join(p.ui.data, "hosts/windows/host.rc")); res_sources.push(join(p.ui.data, "hosts/windows/host.manifest"));
+    res_sources.push(windows_app_rc(p, out)); res_sources.push(join(p.ui.data, "hosts/windows/host.manifest"));
     if (stale(resource, &res_sources)) {
         Cmd rc;
-        rc.add(windows_windres(cxx)); rc.add("-I"); rc.add(join(p.ui.data, "hosts/windows"));
+        rc.add(windows_windres(cxx));
         rc.add("-i"); rc.add(res_sources.data[0]); rc.add("-o"); rc.add(resource);
         rc.must(null);
         rc.free();

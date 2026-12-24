@@ -38,6 +38,7 @@ import "splash.esk";
 import "web.esk";
 import "macos.esk";
 import "linux.esk";
+import "windows_app.esk";
 import "windows.esk";
 import "webapp.esk";
 import "yoga.esk";

@@ -1,0 +1,102 @@
+// The app's name and version for the Windows hosts: ui.toml [app] name in the title bar, the
+// About box and the dialogs (app_info.h), and in the program's version resource, which Task
+// Manager and the file's properties show (app.rc). The data folder keeps the executable's
+// name, so an app's data stays where it was.
+
+// Writes `text` to `path` only when it differs, so a stamp built on the file stays fresh.
+void windows_write_if_changed(string path, string text) {
+    String old;
+    defer String_free(&old);
+    if (fs_read_text(path, &old) == 0 && String_eq_cstr(&old, text) == 1) { return; }
+    fs_write_text(path, text);
+}
+
+// `text` (UTF-8) as a C++ wide literal, each UTF-16 unit as \xHHHH: L"\x0041\x00E9".
+string windows_wide_literal(string text) {
+    String out;
+    String_from(&out, "L\"");
+    int64 n = (int64)strlen(text);
+    int64 i = 0;
+    while (i < n) {
+        int c = (int)(uint8)text[i];
+        int code = c;
+        int extra = 0;
+        if (c >= 0xF0) { code = c & 0x07; extra = 3; }
+        else if (c >= 0xE0) { code = c & 0x0F; extra = 2; }
+        else if (c >= 0xC0) { code = c & 0x1F; extra = 1; }
+        i = i + 1;
+        for (k in 0..extra) {
+            if (i < n) { code = (code << 6) | ((int)(uint8)text[i] & 0x3F); i = i + 1; }
+        }
+        if (code >= 0x10000) {
+            int v = code - 0x10000;
+            String_appendf(&out, "\\x%04X\\x%04X", 0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF));
+        } else {
+            String_appendf(&out, "\\x%04X", code);
+        }
+    }
+    String_append(&out, "\"");
+    return out.data;
+}
+
+// `text` as a resource script string: UTF-8 (the script says code page 65001), "" for a quote.
+string windows_rc_string(string text) {
+    String out;
+    String_from(&out, "\"");
+    int64 n = (int64)strlen(text);
+    for (i in 0..n) {
+        if (text[i] == '"') { String_append(&out, "\"\""); }
+        else if (text[i] == '\\') { String_append(&out, "\\\\"); }
+        else { String_appendf(&out, "%c", text[i]); }
+    }
+    String_append(&out, "\"");
+    return out.data;
+}
+
+// build/ui/windows/app_info.h: UI_APP_TITLE, the name the hosts show.
+string windows_app_header(Project* p, string out) {
+    string path = join(out, "app_info.h");
+    String text;
+    defer String_free(&text);
+    String_appendf(&text, "// Written by ui build windows from ui.toml.\n#define UI_APP_TITLE %s\n",
+                   windows_wide_literal(p.display.data));
+    windows_write_if_changed(path, text.data);
+    return path;
+}
+
+// The four numbers of a version such as "1.2.3" (missing ones are 0).
+void windows_version_numbers(string version, int* parts) {
+    for (i in 0..4) { parts[i] = 0; }
+    int at = 0;
+    int64 n = (int64)strlen(version);
+    for (i in 0..n) {
+        char c = version[i];
+        if (c >= '0' && c <= '9') { if (at < 4) { parts[at] = parts[at] * 10 + (int)(c - '0'); } }
+        else if (c == '.') { at = at + 1; }
+        else { break; }
+    }
+}
+
+// build/ui/windows/app.rc: the manifest (hosts/windows/host.manifest) and the version
+// resource with the app's name and version.
+string windows_app_rc(Project* p, string out) {
+    string path = join(out, "app.rc");
+    string manifest = join(p.ui.data, "hosts/windows/host.manifest");
+    int[4] v;
+    windows_version_numbers(app_version(p), &v[0]);
+    string name = windows_rc_string(p.display.data);
+    string version = windows_rc_string(app_version(p));
+    String text;
+    defer String_free(&text);
+    String_appendf(&text, "// Written by ui build windows from ui.toml.\n#pragma code_page(65001)\n1 24 %s\n",
+                   windows_rc_string(manifest));
+    String_appendf(&text, "1 VERSIONINFO\nFILEVERSION %d,%d,%d,%d\nPRODUCTVERSION %d,%d,%d,%d\nFILEOS 0x40004\nFILETYPE 1\n",
+                   v[0], v[1], v[2], v[3], v[0], v[1], v[2], v[3]);
+    String_appendf(&text, "BEGIN\n  BLOCK \"StringFileInfo\"\n  BEGIN\n    BLOCK \"040904B0\"\n    BEGIN\n");
+    String_appendf(&text, "      VALUE \"FileDescription\", %s\n      VALUE \"ProductName\", %s\n", name, name);
+    String_appendf(&text, "      VALUE \"FileVersion\", %s\n      VALUE \"ProductVersion\", %s\n", version, version);
+    String_appendf(&text, "      VALUE \"OriginalFilename\", \"%s.exe\"\n", p.name.data);
+    String_appendf(&text, "    END\n  END\n  BLOCK \"VarFileInfo\"\n  BEGIN\n    VALUE \"Translation\", 0x409, 1200\n  END\nEND\n");
+    windows_write_if_changed(path, text.data);
+    return path;
+}
