@@ -4,15 +4,6 @@ All notable changes to ui are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
-
-### Fixed
-
-- Windows: the window's title, the About box, the dialogs and the share sheet show ui.toml
-  `[app] name` instead of the executable's name, and the program carries a version resource
-  with that name and `[app] version`, which Task Manager and the file's properties show. The
-  data folder in `%APPDATA%` keeps the executable's name, so an installed app's data stays.
-
 ## [0.8.1] - 2026-12-23
 
 ### Added
@@ -36,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Windows: the window's title, the About box, the dialogs and the share sheet show ui.toml
+  `[app] name` instead of the executable's name, and the program carries a version resource
+  with that name and `[app] version`, which Task Manager and the file's properties show. The
+  data folder in `%APPDATA%` keeps the executable's name, so an installed app's data stays.
 - Windows: a `ui_fetch` whose `headers` hold a line break (two headers, or one ending in `\n`)
   no longer hangs its thread and grows its memory without end. Turning each `\n` into CR LF
   searched from the start every time and found the `\n` it had just written; the request was
