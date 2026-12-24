@@ -29,6 +29,7 @@ import "../tools/ui/splash.esk";
 import "../tools/ui/web.esk";
 import "../tools/ui/macos.esk";
 import "../tools/ui/linux.esk";
+import "../tools/ui/windows_app.esk";
 import "../tools/ui/windows.esk";
 import "../tools/ui/yoga.esk";
 import "../tools/ui/ios.esk";
