@@ -74,7 +74,7 @@ static void showAlert(Alert alert) {
     TASKDIALOGCONFIG config = {sizeof config};
     config.hwndParent = mainWindow;
     config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
-    config.pszWindowTitle = appName.c_str();
+    config.pszWindowTitle = displayName.c_str();
     config.pszMainInstruction = alert.title.c_str();
     config.pszContent = alert.message.c_str();
     config.cButtons = (UINT)buttons.size();
@@ -91,7 +91,7 @@ static void showAlert(Alert alert) {
     if (show) show(&config, &pressed, nullptr, nullptr);
     else {
         std::wstring text = alert.title + L"\n\n" + alert.message;
-        pressed = MessageBoxW(mainWindow, text.c_str(), appName.c_str(), MB_OKCANCEL) == IDOK ? 1000 : IDCANCEL;
+        pressed = MessageBoxW(mainWindow, text.c_str(), displayName.c_str(), MB_OKCANCEL) == IDOK ? 1000 : IDCANCEL;
     }
     int index = pressed >= 1000 && pressed < 1000 + (int)alert.buttons.size() ? pressed - 1000 : -1;
     ui_dispatch_alert(alert.request, index);

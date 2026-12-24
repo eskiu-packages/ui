@@ -7,6 +7,9 @@
 // bundle in use comes from %APPDATA%\NAME\ui-updates instead. UI_RELEASE builds turn the
 // developer tools off.
 #define WIN32_LEAN_AND_MEAN
+#if __has_include("app_info.h")
+#include "app_info.h"
+#endif
 #include <windows.h>
 #include <shlwapi.h>
 #include <shlobj.h>
@@ -29,14 +32,17 @@ static ICoreWebView2* g_webview = NULL;
 static ICoreWebView2Environment* g_environment = NULL;
 static WCHAR g_target_url[2048] = {0};
 static WCHAR g_local_web_dir[MAX_PATH] = {0};
+// g_name: the executable's name, for the data folders. g_title: ui.toml [app] name, for the
+// window and the message boxes (app_info.h, from ui build).
 static WCHAR g_name[MAX_PATH] = L"app";
+static WCHAR g_title[MAX_PATH] = L"app";
 
 // A failure the user can act on, instead of a blank window.
 static void report(const wchar_t* what, HRESULT hr) {
     WCHAR text[512];
     swprintf(text, 512, L"%ls (error 0x%08lX).\n\nInstall or repair the Microsoft Edge WebView2 Runtime "
              L"(https://go.microsoft.com/fwlink/p/?LinkId=2124703) if this persists.", what, (unsigned long)hr);
-    MessageBoxW(g_hwnd, text, g_name, MB_ICONERROR | MB_OK);
+    MessageBoxW(g_hwnd, text, g_title, MB_ICONERROR | MB_OK);
 }
 
 // One COM handler: answers QueryInterface for IUnknown and its own interface only, frees
@@ -218,6 +224,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     // The app's name, from the executable's: the window's first title and its data folder.
     wcsncpy(g_name, PathFindFileNameW(exePath), MAX_PATH - 1);
     PathRemoveExtensionW(g_name);
+#ifdef UI_APP_TITLE
+    wcsncpy(g_title, UI_APP_TITLE, MAX_PATH - 1);
+#else
+    wcsncpy(g_title, g_name, MAX_PATH - 1);
+#endif
 
     WCHAR webDir[MAX_PATH] = {0};
     PathCombineW(webDir, exeDir, L"web");
@@ -239,7 +250,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
         wcsncpy(g_target_url, L"https://app.assets/", 2047);
     } else {
         MessageBoxW(NULL, L"There is no web/index.html next to this program. Build it with `ui build windows`.",
-                    g_name, MB_ICONERROR | MB_OK);
+                    g_title, MB_ICONERROR | MB_OK);
         return 1;
     }
     int width = 1100, height = 860;
@@ -255,7 +266,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
     int posX = (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
     int posY = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
-    g_hwnd = CreateWindowExW(0, wc.lpszClassName, g_name, WS_OVERLAPPEDWINDOW | WS_VISIBLE, posX, posY, width,
+    g_hwnd = CreateWindowExW(0, wc.lpszClassName, g_title, WS_OVERLAPPEDWINDOW | WS_VISIBLE, posX, posY, width,
                              height, NULL, NULL, hInstance, NULL);
 
     WCHAR iconPath[MAX_PATH] = {0};
@@ -280,7 +291,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
         loader ? (CreateEnvironmentFn)GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions") : NULL;
     if (!createEnv) {
         MessageBoxW(g_hwnd, L"WebView2Loader.dll is missing next to this program. Build or package it with `ui`, "
-                    L"which puts it there.", g_name, MB_ICONERROR | MB_OK);
+                    L"which puts it there.", g_title, MB_ICONERROR | MB_OK);
         return 1;
     }
     EnvironmentCreated* created = new EnvironmentCreated();

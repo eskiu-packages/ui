@@ -219,6 +219,6 @@ static bool show(HWND window, const std::wstring &name, const std::wstring &shar
 
 // Command 5: the share sheet, else the clipboard.
 static void shareText(const std::wstring &text, const std::wstring &url) {
-    if (uishare::show(mainWindow, appName, text, url)) return;
+    if (uishare::show(mainWindow, displayName, text, url)) return;
     copyText(text.empty() ? url : url.empty() ? text : text + L" " + url);
 }

@@ -190,7 +190,7 @@ static void setupMenu() {
     if (!hasMenu) return;
     HMENU bar = CreateMenu();
     HMENU file = CreatePopupMenu();
-    AppendMenuW(file, MF_STRING, kCmdAbout, (L"About " + appName).c_str());
+    AppendMenuW(file, MF_STRING, kCmdAbout, (L"About " + displayName).c_str());
     AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(file, MF_STRING, kCmdClose, L"E&xit\tAlt+F4");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)file, L"&File");
@@ -308,7 +308,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 case kCmdClose: DestroyWindow(hwnd); return 0;
                 case kCmdBack: ui_report_back(); return 0;
                 case kCmdRefresh: refreshShown(); return 0;
-                case kCmdAbout: MessageBoxW(hwnd, appName.c_str(), (L"About " + appName).c_str(), MB_OK | MB_ICONINFORMATION); return 0;
+                case kCmdAbout: MessageBoxW(hwnd, displayName.c_str(), (L"About " + displayName).c_str(), MB_OK | MB_ICONINFORMATION); return 0;
                 case kCmdUndo: case kCmdCut: case kCmdCopy: case kCmdPaste: case kCmdSelectAll: editCommand(LOWORD(wParam)); return 0;
             }
             break;
@@ -394,6 +394,10 @@ int main() {
     wcsncpy(name, PathFindFileNameW(exePath), MAX_PATH - 1);
     PathRemoveExtensionW(name);
     appName = name;
+#ifdef UI_APP_TITLE
+    displayName = UI_APP_TITLE;
+#endif
+    if (displayName.empty()) displayName = appName;
     readMenuSetting();
     HINSTANCE instance = GetModuleHandleW(nullptr);
     registerClasses(instance);
@@ -435,7 +439,7 @@ int main() {
     int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
     int x = info.rcWork.left + std::max(0L, (info.rcWork.right - info.rcWork.left - fw) / 2);
     int y = info.rcWork.top + std::max(0L, (info.rcWork.bottom - info.rcWork.top - fh) / 2);
-    mainWindow = CreateWindowExW(0, kMainClass, appName.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, fw, fh, nullptr, nullptr,
+    mainWindow = CreateWindowExW(0, kMainClass, displayName.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, fw, fh, nullptr, nullptr,
                                  instance, nullptr);
     scale = GetDpiForWindow(mainWindow) / 96.0;
     setupMenu();

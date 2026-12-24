@@ -343,7 +343,10 @@ other hosts' to the point.
 
 - **The window.** 900 by 700 points of client area (ui.toml `[windows] window = "430x880"`, or
   `UI_WINDOW=WxH`), resizable down to 320 by 240; its size is the app's window, the insets are
-  zero, and a move to a monitor of another DPI lays it out again. Its title is the app's name.
+  zero, and a move to a monitor of another DPI lays it out again. Its title is ui.toml `[app]
+  name`, as are the About box, the dialogs, the share sheet and the program's version resource
+  (Task Manager, the file's properties); the data folder, `%APPDATA%\NAME`, keeps the
+  executable's name, the package's.
 - **Menus.** File (About, Exit), Edit (Undo, Cut, Copy, Paste, Select All with their
   shortcuts, for the field with the focus) and View (Back, Alt+Left). ui.toml `[windows] menu =
   false` leaves the bar out; Alt+Left, Ctrl+W and F5 still work.

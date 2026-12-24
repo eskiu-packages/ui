@@ -15,6 +15,9 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
 #endif
+#if __has_include("app_info.h")
+#include "app_info.h"
+#endif
 #include <winsock2.h>
 #include <windows.h>
 #include <windowsx.h>
@@ -77,7 +80,10 @@ static std::vector<double> frameTimes;
 
 static double scale = 1;
 static bool darkMode;
+// appName: the executable's name, for the data folder. displayName: ui.toml [app] name, for
+// the title bar, the About box, the dialogs and the share sheet (app_info.h, from ui build).
 static std::wstring appName = L"app";
+static std::wstring displayName;
 static std::wstring exeDir;
 static IAccPropServices *accProps;
 static void relayout();
