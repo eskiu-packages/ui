@@ -361,6 +361,7 @@ libs = ["X11"]                   # system libraries to link (-lX11), on a Linux 
 [windows]
 renderer = "web"                 # the WebView2 host instead of Win32 (as --webview)
 window = "430x880"               # the window's size in points (default 900x700)
+menu = false                     # no File, Edit and View menu bar (its shortcuts still work)
 libs = ["mfplat"]                # system libraries to link (-lmfplat)
 
 [android]

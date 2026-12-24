@@ -345,7 +345,8 @@ other hosts' to the point.
   `UI_WINDOW=WxH`), resizable down to 320 by 240; its size is the app's window, the insets are
   zero, and a move to a monitor of another DPI lays it out again. Its title is the app's name.
 - **Menus.** File (About, Exit), Edit (Undo, Cut, Copy, Paste, Select All with their
-  shortcuts, for the field with the focus) and View (Back, Alt+Left).
+  shortcuts, for the field with the focus) and View (Back, Alt+Left). ui.toml `[windows] menu =
+  false` leaves the bar out; Alt+Left, Ctrl+W and F5 still work.
 - **Back.** Escape, Alt+Left and a mouse's back button are the platform's back
   (`ui_report_back`): the newest modal closes, else a `use_back` handler or the router goes back.
 - **Dark mode.** The system's app mode (`AppsUseLightTheme`) goes to the app with each change; the
@@ -384,8 +385,8 @@ other hosts' to the point.
 - **What is not native yet.** A vertical scroll bar takes its width from the scroll's content
   when it shows; haptics do nothing.
 
-ui.toml's `[windows]` table: `renderer` (`"web"` for the WebView2 host), `window` and `libs`
-(system libraries a package's native code links).
+ui.toml's `[windows]` table: `renderer` (`"web"` for the WebView2 host), `window`, `menu`
+(`false`: no menu bar) and `libs` (system libraries a package's native code links).
 
 ### The WebView2 host
 

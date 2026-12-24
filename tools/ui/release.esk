@@ -320,6 +320,7 @@ void release_windows(Project* p) {
     else {
         if (fs_is_dir(join(p.out("windows"), "assets")) == 1) { names.push("assets"); }
         if (fs_exists(join(p.out("windows"), "window.txt")) == 1) { names.push("window.txt"); }
+        if (fs_exists(join(p.out("windows"), "menu.txt")) == 1) { names.push("menu.txt"); }
     }
     if (fs_exists(join(p.out("windows"), "icon.ico")) == 1) { names.push("icon.ico"); }
     release_zip(p.out("windows"), &names, zip_path);

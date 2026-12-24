@@ -374,6 +374,10 @@ string build_windows(Project* p) {
     string window = p.config.string("windows.window");
     string window_file = join(out, "window.txt");
     if (window != null) { fs_write_text(window_file, window); } else { fs_remove(window_file); }
+    // [windows] menu = false: no File, Edit and View bar (the host reads menu.txt).
+    string menu = p.config.string("windows.menu");
+    string menu_file = join(out, "menu.txt");
+    if (menu != null && strcmp(menu, "false") == 0) { fs_write_text(menu_file, "false"); } else { fs_remove(menu_file); }
     // The DLLs of a [native.NAME] linked through its import library (or the DLL itself) next
     // to NAME.exe, where Windows looks first (native_libs.esk).
     List<NativeLib> shared;

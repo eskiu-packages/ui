@@ -171,7 +171,23 @@ static std::string driverCarry(const std::string &d) {
 
 static HACCEL accelerators;
 
+// Whether the window has the File, Edit and View bar: ui.toml's [windows] menu = false writes
+// menu.txt with "false" next to the program. The keyboard shortcuts stay either way.
+static bool hasMenu = true;
+
+static void readMenuSetting() {
+    FILE *file = _wfopen((exeDir + L"\\menu.txt").c_str(), L"rb");
+    if (!file) return;
+    char text[16] = {};
+    fread(text, 1, sizeof text - 1, file);
+    fclose(file);
+    hasMenu = strncmp(text, "false", 5) != 0;
+}
+
 static void setupMenu() {
+    ACCEL keys[] = {{FVIRTKEY | FALT, VK_LEFT, kCmdBack}, {FVIRTKEY | FCONTROL, 'W', kCmdClose}, {FVIRTKEY, VK_F5, kCmdRefresh}};
+    accelerators = CreateAcceleratorTableW(keys, 3);
+    if (!hasMenu) return;
     HMENU bar = CreateMenu();
     HMENU file = CreatePopupMenu();
     AppendMenuW(file, MF_STRING, kCmdAbout, (L"About " + appName).c_str());
@@ -191,8 +207,6 @@ static void setupMenu() {
     AppendMenuW(view, MF_STRING, kCmdRefresh, L"&Refresh\tF5");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)view, L"&View");
     SetMenu(mainWindow, bar);
-    ACCEL keys[] = {{FVIRTKEY | FALT, VK_LEFT, kCmdBack}, {FVIRTKEY | FCONTROL, 'W', kCmdClose}, {FVIRTKEY, VK_F5, kCmdRefresh}};
-    accelerators = CreateAcceleratorTableW(keys, 3);
 }
 
 // The Edit menu's commands go to the field with the focus.
@@ -264,7 +278,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         case WM_GETMINMAXINFO: {
             MINMAXINFO *info = (MINMAXINFO *)lParam;
             RECT r = {0, 0, px(320), px(240)};
-            AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, TRUE, 0, (UINT)std::lround(96 * scale));
+            AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, hasMenu, 0, (UINT)std::lround(96 * scale));
             info->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
             return 0;
         }
@@ -380,6 +394,7 @@ int main() {
     wcsncpy(name, PathFindFileNameW(exePath), MAX_PATH - 1);
     PathRemoveExtensionW(name);
     appName = name;
+    readMenuSetting();
     HINSTANCE instance = GetModuleHandleW(nullptr);
     registerClasses(instance);
 #ifdef UI_TEST
@@ -414,7 +429,7 @@ int main() {
     if (monitorDpi) monitorDpi(monitor, 0, &dpiX, &dpiY);
     scale = dpiX / 96.0;
     RECT frame = {0, 0, px(w), px(h)};
-    AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, TRUE, 0, dpiX);
+    AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, hasMenu, 0, dpiX);
     MONITORINFO info = {sizeof info};
     GetMonitorInfoW(monitor, &info);
     int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
@@ -426,7 +441,7 @@ int main() {
     setupMenu();
     // The menu takes some of the height: the client area is w by h.
     frame = {0, 0, px(w), px(h)};
-    AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, TRUE, 0, GetDpiForWindow(mainWindow));
+    AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, hasMenu, 0, GetDpiForWindow(mainWindow));
     SetWindowPos(mainWindow, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     RECT client;
     GetClientRect(mainWindow, &client);
