@@ -4,6 +4,20 @@ All notable changes to ui are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- ui.toml `[windows] menu = false`: the Win32 window has no File, Edit and View bar (Alt+Left,
+  Ctrl+W and F5 still work), for an app that draws its own.
+
+### Fixed
+
+- Windows: a `ui_fetch` whose `headers` hold a line break (two headers, or one ending in `\n`)
+  no longer hangs its thread and grows its memory without end. Turning each `\n` into CR LF
+  searched from the start every time and found the `\n` it had just written; the request was
+  never sent, so neither the answer, the failure nor the time limit came.
+
 ## [0.8.1] - 2026-12-23
 
 ### Added
