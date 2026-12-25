@@ -41,6 +41,7 @@ using std::min;
 #include <yoga/Yoga.h>
 #include "../commit.h"
 #include "../grid.h"
+#include "../image_color.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
@@ -174,6 +175,7 @@ struct Node {
     bool refreshable = false, refreshing = false;
     double pulled = 0, pullAt = 0;
     Node *refreshSpinner = nullptr;
+    int hue = 0, saturation = 100;   // an image's (props 92 and 93)
 };
 
 static std::unordered_map<int, Node *> nodes;
@@ -551,7 +553,14 @@ static void paintImage(Node *node, HDC hdc, RECT rect) {
         std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(Gdiplus::RectF(0, 0, (float)rect.right, (float)rect.bottom), (float)px(node->radius)));
         g.SetClip(path.get());
     }
-    g.DrawImage(image, to);
+    float m[9];
+    if (!ui_image_matrix(node->hue, node->saturation, m)) { g.DrawImage(image, to); return; }
+    // GDI+'s rows are the image's channels.
+    Gdiplus::ColorMatrix color = {{{m[0], m[3], m[6], 0, 0}, {m[1], m[4], m[7], 0, 0}, {m[2], m[5], m[8], 0, 0},
+                                   {0, 0, 0, 1, 0}, {0, 0, 0, 0, 1}}};
+    Gdiplus::ImageAttributes attributes;
+    attributes.SetColorMatrix(&color);
+    g.DrawImage(image, to, 0, 0, (float)iw, (float)ih, Gdiplus::UnitPixel, &attributes);
 }
 
 // Paints into `hdc` through a bitmap, so nothing flickers.

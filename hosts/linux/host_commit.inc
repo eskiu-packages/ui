@@ -112,7 +112,9 @@ static void applyProp(Node *node, int code, int value) {
         break;
     case 3:
         if (!node->content || node->kind != 5) break;
-        if (value) gtk_widget_grab_focus(node->content);
+        // Once it is in the window: a new input is not yet.
+        if (wantsFocus == node) wantsFocus = nullptr;
+        if (value) wantsFocus = node;
         else if (gtk_widget_has_focus(node->content) || gtk_widget_is_ancestor(gtk_root_get_focus(GTK_ROOT(window)), node->content))
             gtk_root_set_focus(GTK_ROOT(window), nullptr);
         break;
@@ -126,7 +128,8 @@ static void applyProp(Node *node, int code, int value) {
     case 8: {
         double from[4];
         valueOf(node, kBackground, from);
-        node->background = value;
+        // A modal with no background of its own dims the app.
+        node->background = value || node->kind != 12 ? value : 0x00000066;
         animateTo(node, kBackground, from, node->transitionMs, node->easing);
         gtk_widget_queue_draw(node->box);
         applyStyled(node);
@@ -151,6 +154,8 @@ static void applyProp(Node *node, int code, int value) {
     case 13: node->borderColor = value; gtk_widget_queue_draw(node->box); break;
     case 14: node->radius = value; gtk_widget_queue_draw(node->box); applyStyled(node); break;
     case 47: node->cover = value != 0; gtk_widget_queue_draw(node->box); break;
+    case 92: node->hue = value; gtk_widget_queue_draw(node->box); break;
+    case 93: node->saturation = value; gtk_widget_queue_draw(node->box); break;
     case 48: node->pixelated = value != 0; gtk_widget_queue_draw(node->box); break;
     case 46: node->shadow = value; gtk_widget_queue_draw(node->box); break;
     case 15: {
@@ -314,6 +319,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             ui_grid_free(node->yoga);
             node->yoga = nullptr;
         }
+        if (wantsFocus == node) wantsFocus = nullptr;
         if (node->kind == 12) closeModal(node);
         if (node->box && !removeScreen(node) && !insideLeaving(node) && gtk_widget_get_parent(node->box)) gtk_widget_unparent(node->box);
         node->removed = true;
@@ -580,6 +586,10 @@ extern "C" void ui_host_commit(const uint8_t *data, int len) {
     ui_commit_each(data, len, ui_host_apply, ui_host_command, ui_host_named);
     applying = false;
     relayout();
+    if (wantsFocus && wantsFocus->content && gtk_widget_get_root(wantsFocus->content)) {
+        gtk_widget_grab_focus(wantsFocus->content);
+        wantsFocus = nullptr;
+    }
     slideScreens();
     appearModals();
 }

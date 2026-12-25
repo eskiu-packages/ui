@@ -165,6 +165,7 @@ static void stepAnimations() {
     for (auto &done : finished) done();
     for (auto &entry : nodes) {
         Node *node = entry.second;
+        if (node->refreshSpinner) node = node->refreshSpinner;
         if (node->kind == 10 && node->spinning && node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE);
     }
     if (animations.empty() && !spinnersShowing()) KillTimer(mainWindow, kAnimTimer);
@@ -205,7 +206,11 @@ static void dropAnimations(Node *node) {
 
 static bool spinnersShowing() {
     if (clockOwned) return false;
-    for (auto &entry : nodes) if (entry.second->kind == 10 && entry.second->spinning) return true;
+    for (auto &entry : nodes) {
+        Node *node = entry.second;
+        if (node->kind == 10 && node->spinning) return true;
+        if (node->refreshSpinner && node->refreshSpinner->spinning) return true;
+    }
     return false;
 }
 

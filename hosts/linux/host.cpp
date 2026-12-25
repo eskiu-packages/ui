@@ -10,6 +10,7 @@
 #include <yoga/Yoga.h>
 #include "../commit.h"
 #include "../grid.h"
+#include "../image_color.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <algorithm>
@@ -98,7 +99,8 @@ struct Node {
     double reportedViewport = -1;
     bool reported = false;
     int reportedFrame[4] = {}, reportedWindow[2] = {};
-    // An image: its texture, cover or fit, pixelated.
+    // An image: its texture, cover or fit, pixelated, and its hue and saturation.
+    int hue = 0, saturation = 100;
     GdkTexture *texture = nullptr;
     bool cover = false, pixelated = false;
     std::string source;
@@ -459,9 +461,19 @@ static void ui_box_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
                 double sx = w / iw, sy = h / ih, scale = node->cover ? std::max(sx, sy) : std::min(sx, sy);
                 double dw = iw * scale, dh = ih * scale;
                 gtk_snapshot_push_clip(snapshot, addr(rect(0, 0, (float)w, (float)h)));
+                float m[9];
+                bool colored = ui_image_matrix(node->hue, node->saturation, m);
+                if (colored) {
+                    // GSK's rows are the image's channels.
+                    float rows[16] = {m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1};
+                    graphene_matrix_t matrix;
+                    graphene_matrix_init_from_float(&matrix, rows);
+                    gtk_snapshot_push_color_matrix(snapshot, &matrix, graphene_vec4_zero());
+                }
                 gtk_snapshot_append_scaled_texture(snapshot, node->texture,
                     node->pixelated ? GSK_SCALING_FILTER_NEAREST : GSK_SCALING_FILTER_TRILINEAR,
                     addr(rect((float)((w - dw) / 2), (float)((h - dh) / 2), (float)dw, (float)dh)));
+                if (colored) gtk_snapshot_pop(snapshot);
                 gtk_snapshot_pop(snapshot);
             }
         }

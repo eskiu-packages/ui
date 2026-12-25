@@ -111,7 +111,13 @@ static void freeNode(Node *node) {
     if (gesture.pan == node) gesture.pan = nullptr;
     if (gesture.longPress == node) gesture.longPress = nullptr;
     for (size_t i = 0; i < slidingIn.size(); i++) if (slidingIn[i] == node) { slidingIn.erase(slidingIn.begin() + (long)i); break; }
-    delete node->emitter;
+    if (node->emitter && !leavingWindows.empty()) leavingEmitters.push_back(node->emitter);
+    else delete node->emitter;
+    if (node->refreshSpinner) {
+        // Its window goes with the scroll's.
+        windowNodes.erase(node->refreshSpinner->hwnd);
+        delete node->refreshSpinner;
+    }
     ui_grid_free(node->yoga);
     delete node;
 }
@@ -244,6 +250,10 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
                 if (node->hwnd && GetParent(node->hwnd)) InvalidateRect(GetParent(node->hwnd), nullptr, FALSE);
                 break;
             case 47: node->cover = v != 0; if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE); break;
+            case 92: case 93:
+                if (kind == 92) node->hue = v; else node->saturation = v;
+                if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE);
+                break;
             case 48: node->pixelated = v != 0; if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE); break;
             case 49: node->longListening = v != 0; break;
             case 50: node->gradientTo = v; applyButtonStyle(node); if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE); break;
@@ -343,6 +353,7 @@ static void place(YGNodeRef yoga) {
         if (YGNodeStyleGetDisplay(child) == YGDisplayNone) continue;
         moveFrame(node, YGNodeLayoutGetLeft(child), YGNodeLayoutGetTop(child), YGNodeLayoutGetWidth(child), YGNodeLayoutGetHeight(child));
         placeWindow(node);
+        placeRefreshSpinner(node);
         if (node->clip) applyClip(node);
         if (node->kind == 5 && node->inner) {
             // The EDIT in the field's content box, centered on its line.
@@ -480,6 +491,7 @@ static void restartCore(const std::string &path) {
     windowNodes.clear();
     for (HWND hwnd : std::set<HWND>(leavingWindows)) DestroyWindow(hwnd);
     leavingWindows.clear();
+    freeLeavingEmitters();
     YGNodeRemoveAllChildren(rootYoga);
     if (!loadCore(path.c_str())) {
 #ifdef UI_TEST

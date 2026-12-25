@@ -551,6 +551,15 @@ static bool insideLeaving(HWND hwnd) {
     return false;
 }
 
+// The emitters of native views that slide out with their screen: a view may emit until its
+// window is gone, after its node.
+static std::vector<UiViewEmitter *> leavingEmitters;
+static void freeLeavingEmitters() {
+    if (!leavingWindows.empty()) return;
+    for (UiViewEmitter *emitter : leavingEmitters) delete emitter;
+    leavingEmitters.clear();
+}
+
 static bool removeScreen(Node *node) {
     if (node->kind != 14 || !node->hwnd || !IsWindowVisible(node->hwnd) || !screensOver(node, false)) return false;
     HWND hwnd = node->hwnd;
@@ -565,6 +574,7 @@ static bool removeScreen(Node *node) {
     animate(ghost, 4, 0, ghost->w, [ghost, hwnd]() {
         leavingWindows.erase(hwnd);
         DestroyWindow(hwnd);
+        freeLeavingEmitters();
         dropAnimations(ghost);
         delete ghost;
     }, kSlideMs, 2);

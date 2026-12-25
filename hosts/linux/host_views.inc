@@ -286,6 +286,8 @@ static void relayout(void) {
 
 // While a commit applies, the controls' own signals are the app's doing, not the user's.
 static bool applying;
+// The input the app focused (prop 3), until it is in the window.
+static Node *wantsFocus;
 
 static Node *nodeOfContent(GtkWidget *widget) {
     for (GtkWidget *up = widget; up; up = gtk_widget_get_parent(up)) {

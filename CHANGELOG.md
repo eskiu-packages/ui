@@ -6,8 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Style.hue` (degrees) and `Style.saturation` (percent, 100 as it is) recolor an `Image`: one
+  sprite or icon in several colors, keeping how light each color is. The same matrix over the
+  image's sRGB channels on every host (iOS, Android, macOS, Windows, Linux, web).
+
 ### Fixed
 
+- An element whose shape changes in place (a FlatList where a Scroll was, a NativeView of
+  another type, a scroll that gains or loses its RefreshControl) is made again: it freed its
+  rows twice, or missed the props that had not changed.
+- State staged by a render that throws (`ui_on_long_press` and the like) no longer goes to the
+  first element of the ErrorBoundary's fallback.
+- `ui_shutdown` frees the texts made with `textf` since the last frame.
+- `focused: 1` on an input that is mounted with it focuses it on iOS, macOS, Linux and the web;
+  it was focused before it was in the window, which does nothing.
+- Android: a prop that goes away gives back what the widget had: padding, a Button's own font
+  size and weight, a modal's dim, a role's importance. A radius after `clip`, a slider's value
+  given before its range and a `line_height` with another font size are right in any order.
+- Android: an image that loads late no longer replaces a newer one; a screen sliding out takes
+  no taps; a pan listener and pull to refresh work on the same scroll; two permission requests
+  at once are both answered.
+- iOS: a pan listener that goes away leaves a scroll scrolling; `clip` off leaves it clipping; a
+  Button given only a weight keeps its size.
+- iOS and macOS: an image removed while it loads no longer stops the app; an older one that
+  ends later is not shown; a modal's dim and a border's color return to their default.
+- macOS: a value set without a transition ends the animation still running, which hid it.
+- Linux: a modal whose background goes away dims the app again.
+- Web: a multiline input keeps its font and its listeners; an element that loses `grow` keeps
+  its size; `clip`, `radius` and `max_lines` no longer undo each other's clipping; a pan
+  listener that goes away and comes back reports each drag once; an absolute scroll keeps its
+  position with a RefreshControl.
+- Windows: a native view that emits while its screen slides out no longer uses freed memory; the
+  refresh spinner turns, in the middle of the scroll.
 - Android: an element reused for one without a `gradient` shows its flat `background`; the old
   gradient stayed on top, at its old size.
 - Android: an opacity, transform or background set without a transition while the last one was

@@ -276,6 +276,15 @@ static void wheelAtTop(Node *node, int delta) {
     if (node->pulled >= 2 * WHEEL_DELTA) pullRefresh(node);
 }
 
+// The refresh spinner at the top of its scroll, in the middle of it as it is now.
+static void placeRefreshSpinner(Node *node) {
+    if (!node->refreshSpinner) return;
+    RECT r;
+    GetClientRect(node->hwnd, &r);
+    SetWindowPos(node->refreshSpinner->hwnd, HWND_TOP, (r.right - px(20)) / 2, px(8), px(20), px(20),
+                 SWP_NOACTIVATE | (node->refreshSpinner->spinning ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+}
+
 static void setRefreshing(Node *node, bool on) {
     if (node->kind != 6 || !node->hwnd) return;
     node->refreshable = true;
@@ -290,11 +299,8 @@ static void setRefreshing(Node *node, bool on) {
         node->refreshSpinner = spinner;
     }
     if (!node->refreshSpinner) return;
-    Node *spinner = node->refreshSpinner;
-    spinner->spinning = on;
-    RECT r;
-    GetClientRect(node->hwnd, &r);
-    SetWindowPos(spinner->hwnd, HWND_TOP, (r.right - px(20)) / 2, px(8), px(20), px(20), SWP_NOACTIVATE | (on ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    node->refreshSpinner->spinning = on;
+    placeRefreshSpinner(node);
     if (on) animationsRun();
 }
 
