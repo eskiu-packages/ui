@@ -45,7 +45,54 @@ final class UiSelfTest {
         }
         UiActivity.require(found && activity.commits == 2 && activity.frames == 1, "counter, layout or frame batching failed");
         UiActivity.require(activity.root.getPaddingTop() > 0, "root below the status bar");
-        runTodoTest();
+        runReuseTest();
+    }
+
+    // A view reused for another element keeps nothing of the first: a gradient that went away
+    // (its pixels: GradientDrawable's colors can be right under an old shader), and an opacity
+    // and a background fade that were still running. The move that shares the view's animator
+    // with the opacity goes on.
+    private void runReuseTest() {
+        final int id = -100;
+        final UiProps props = activity.props;
+        final android.widget.FrameLayout content = activity.findViewById(android.R.id.content);
+        final View box = new View(activity);
+        content.addView(box, new android.widget.FrameLayout.LayoutParams(40, 40));
+        props.prop(id, box, 14, 0);
+        props.prop(id, box, 8, 0xff0000ff);
+        props.prop(id, box, 50, 0x0000ffff);
+        UiActivity.require(pixel(box, 40, 36) != 0xffff0000, "gradient drawn");
+        props.prop(id, box, 8, 0x00ff00ff);
+        props.prop(id, box, 50, 0);
+        UiActivity.require(pixel(box, 80, 2) == 0xff00ff00 && pixel(box, 80, 77) == 0xff00ff00, "flat background after a gradient");
+        content.post(() -> {
+            props.prop(id, box, 39, 400);
+            props.prop(id, box, 15, 0);
+            props.prop(id, box, 35, 10);
+            props.prop(id, box, 8, 0xff0000ff);
+            content.postDelayed(() -> {
+                props.prop(id, box, 39, 0);
+                props.prop(id, box, 15, 100);
+                props.prop(id, box, 8, 0x0000ffff);
+                UiActivity.require(box.getAlpha() == 1, "opacity at once");
+                content.postDelayed(() -> {
+                    UiActivity.require(box.getAlpha() == 1, "opacity after the old fade's end");
+                    UiActivity.require(pixel(box, 40, 20) == 0xff0000ff, "background after the old fade's end");
+                    UiActivity.require(Math.abs(box.getTranslationX() - 10 * activity.density()) < 0.5f, "the move went on");
+                    content.removeView(box);
+                    props.forget(id);
+                    runTodoTest();
+                }, 600);
+            }, 100);
+        });
+    }
+
+    // The color the view draws in the middle of row y at that height (40 pixels wide).
+    private static int pixel(View view, int height, int y) {
+        view.layout(0, 0, 40, height);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(40, height, android.graphics.Bitmap.Config.ARGB_8888);
+        view.draw(new android.graphics.Canvas(bitmap));
+        return bitmap.getPixel(20, y);
     }
 
     // Type a task into the TODO's field, press Add, and look for the new row.
