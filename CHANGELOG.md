@@ -4,6 +4,16 @@ All notable changes to ui are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Android: an element reused for one without a `gradient` shows its flat `background`; the old
+  gradient stayed on top, at its old size.
+- Android: an opacity, transform or background set without a transition while the last one was
+  still animating stays as set; the running animation went on and overrode it (an element
+  reused during a fade out ended invisible). Two background fades no longer run at once.
+
 ## [0.8.1] - 2026-12-23
 
 ### Added

@@ -34,6 +34,10 @@ final class UiProps {
     // and transition (ms, Easing).
     private final HashMap<Integer, int[]> transforms = new HashMap<>();
     private final HashMap<Integer, int[]> motions = new HashMap<>();
+    // The nodes whose opacity or transform has been animated: a value set without a transition
+    // has to replace what may still be running. And the background fades that are running.
+    private final java.util.HashSet<Integer> animated = new java.util.HashSet<>();
+    private final HashMap<Integer, android.animation.ValueAnimator> fades = new HashMap<>();
     // Per view: the drawable that paints background, border and radius, and the font.
     final HashMap<Integer, GradientDrawable> paints = new HashMap<>();
     final HashMap<Integer, int[]> borders = new HashMap<>();
@@ -42,7 +46,7 @@ final class UiProps {
     private final java.util.HashSet<Integer> italics = new java.util.HashSet<>();
     // The nodes with a Style.blur, and the translucent fill that stands in for it.
     private final java.util.HashSet<Integer> blurs = new java.util.HashSet<>();
-    // Background gradients (Style.gradient) by node: from, to (RGBA) and the angle.
+    // Background gradients (Style.gradient) by node: the end color (RGBA, 0: none) and the angle.
     private final HashMap<Integer, int[]> gradients = new HashMap<>();
     // The last background color (RGBA) by node, a gradient's start when one comes later.
     private final HashMap<Integer, Integer> backgrounds = new HashMap<>();
@@ -65,12 +69,16 @@ final class UiProps {
         paints.remove(id); borders.remove(id); fonts.remove(id); italics.remove(id); fontFiles.remove(id); blurs.remove(id); gradients.remove(id); backgrounds.remove(id);
         refreshers.remove(id);
         shownScreens.remove(id); sliderRanges.remove(id); transforms.remove(id); motions.remove(id); pans.remove(id);
+        animated.remove(id); stopFade(id);
     }
     // Every node's state, when a new build of the app's code starts.
     void clear() {
         paints.clear(); borders.clear(); fonts.clear(); italics.clear(); fontFiles.clear(); blurs.clear(); gradients.clear(); backgrounds.clear();
         pans.clear(); sliderRanges.clear(); transforms.clear();
         motions.clear(); refreshers.clear(); activeScreens.clear(); leaving.clear();
+        animated.clear();
+        for (android.animation.ValueAnimator fade : fades.values()) fade.cancel();
+        fades.clear();
     }
 
     boolean insideLeaving(View view) {
@@ -97,17 +105,36 @@ final class UiProps {
         int[] motion = motions.get(id);
         return motion != null && motion[0] > 0 && view.isAttachedToWindow() ? motion : null;
     }
+    // The view's animator with the node's transition. Null when the value goes to the view at
+    // once. A node animated before without a transition now gets a 0 ms one: it takes only the
+    // properties it sets from a running animation (cancel() would stop the others midway, and
+    // a screen's slide) and puts their values at once.
+    private android.view.ViewPropertyAnimator animatorOf(int id, View view) {
+        int[] motion = motionOf(id, view);
+        if (motion == null && !animated.contains(id)) return null;
+        animated.add(id);
+        return view.animate().setDuration(motion == null ? 0 : motion[0]).setInterpolator(interpolator(motion == null ? 0 : motion[1]));
+    }
     private void applyTransform(int id, View view) {
         int[] t = transforms.get(id);
         float d = activity.density();
-        int[] motion = motionOf(id, view);
-        if (motion == null) {
+        android.view.ViewPropertyAnimator animator = animatorOf(id, view);
+        if (animator == null) {
             view.setTranslationX(t[0] * d); view.setTranslationY(t[1] * d);
             view.setScaleX(t[2] / 100f); view.setScaleY(t[2] / 100f); view.setRotation(t[3]);
             return;
         }
-        view.animate().translationX(t[0] * d).translationY(t[1] * d).scaleX(t[2] / 100f).scaleY(t[2] / 100f)
-            .rotation(t[3]).setDuration(motion[0]).setInterpolator(interpolator(motion[1])).start();
+        animator.translationX(t[0] * d).translationY(t[1] * d).scaleX(t[2] / 100f).scaleY(t[2] / 100f).rotation(t[3]).start();
+    }
+    private void stopFade(int id) {
+        android.animation.ValueAnimator fade = fades.remove(id);
+        if (fade != null) fade.cancel();
+    }
+    private boolean hasGradient(int id) { int[] g = gradients.get(id); return g != null && g[0] != 0; }
+    // The node's background color as Android's ARGB, or the material of its blur without one.
+    private int flatOf(int id) {
+        int color = backgrounds.getOrDefault(id, 0);
+        return color == 0 ? (blurs.contains(id) ? material() : 0) : argb(color);
     }
     // An RGBA color from the core as Android's ARGB.
     static int argb(int rgba) {
@@ -120,17 +147,22 @@ final class UiProps {
     }
     private GradientDrawable paintOf(int id, View view) {
         GradientDrawable paint = paints.get(id);
-        if (paint == null) {
-            paint = new GradientDrawable();
-            paint.setColor(0);
-            paints.put(id, paint);
-            // setBackground resets the padding to the drawable's: keep the view's.
-            int l = view.getPaddingLeft(), t = view.getPaddingTop(), r = view.getPaddingRight(), b = view.getPaddingBottom();
-            view.setBackground(paint);
-            view.setPadding(l, t, r, b);
-            view.setClipToOutline(true);
-        }
+        return paint != null ? paint : newPaint(id, view);
+    }
+    private GradientDrawable newPaint(int id, View view) {
+        GradientDrawable paint = new GradientDrawable();
+        paint.setColor(0);
+        paints.put(id, paint);
+        // setBackground resets the padding to the drawable's: keep the view's.
+        int l = view.getPaddingLeft(), t = view.getPaddingTop(), r = view.getPaddingRight(), b = view.getPaddingBottom();
+        view.setBackground(paint);
+        view.setPadding(l, t, r, b);
+        view.setClipToOutline(true);
         return paint;
+    }
+    private void applyBorder(int id, View view) {
+        int[] border = borders.get(id);
+        if (border != null) paintOf(id, view).setStroke(Math.round(border[0] * activity.density()), border[1] == 0 ? 0xff000000 : argb(border[1]));
     }
     private Typeface typeface(String file) {
         if (typefaces.containsKey(file)) return typefaces.get(file);
@@ -241,30 +273,41 @@ final class UiProps {
             return;
         }
         if (code == 3) { if (value != 0) view.requestFocus(); else view.clearFocus(); }
-        else if (code == 50 || code == 51 || (code == 8 && gradients.containsKey(id))) {
-            int[] g = gradients.computeIfAbsent(id, k -> new int[] {backgrounds.getOrDefault(id, 0), 0, 180});
-            if (code == 8) g[0] = value; else if (code == 50) g[1] = value; else g[2] = value;
-            GradientDrawable paint = paintOf(id, view);
-            if (g[1] == 0) { paint.setColors(null); paint.setColor(g[0] == 0 ? 0 : argb(g[0])); }
-            else {
+        else if (code == 50 || code == 51 || (code == 8 && hasGradient(id))) {
+            boolean had = hasGradient(id);
+            int[] g = gradients.computeIfAbsent(id, k -> new int[] {0, 180});
+            if (code == 8) backgrounds.put(id, value); else if (code == 50) g[0] = value; else g[1] = value;
+            if (hasGradient(id)) {
+                stopFade(id);
+                GradientDrawable paint = paintOf(id, view);
                 // GradientDrawable turns in steps of 45 degrees: the nearest.
                 GradientDrawable.Orientation[] ways = {GradientDrawable.Orientation.BOTTOM_TOP, GradientDrawable.Orientation.BL_TR,
                     GradientDrawable.Orientation.LEFT_RIGHT, GradientDrawable.Orientation.TL_BR, GradientDrawable.Orientation.TOP_BOTTOM,
                     GradientDrawable.Orientation.TR_BL, GradientDrawable.Orientation.RIGHT_LEFT, GradientDrawable.Orientation.BR_TL};
-                paint.setOrientation(ways[Math.floorMod(Math.round(g[2] / 45f), 8)]);
-                paint.setColors(new int[] {g[0] == 0 ? 0 : argb(g[0]), argb(g[1])});
+                paint.setOrientation(ways[Math.floorMod(Math.round(g[1] / 45f), 8)]);
+                int from = backgrounds.getOrDefault(id, 0);
+                paint.setColors(new int[] {from == 0 ? 0 : argb(from), argb(g[0])});
+            } else if (had) {
+                // GradientDrawable keeps its brush's shader when the colors go, and it covers
+                // the flat color: a new drawable, with the corners and border of the old one.
+                float radius = paintOf(id, view).getCornerRadius();
+                GradientDrawable paint = newPaint(id, view);
+                paint.setCornerRadius(radius);
+                applyBorder(id, view);
+                paint.setColor(flatOf(id));
             }
         }
         else if (code == 52) {
             // Style.blur: Android cannot blur what is behind a view; a translucent material
             // stands in for it where the element has no background of its own.
             if (value > 0) blurs.add(id); else blurs.remove(id);
-            if (!gradients.containsKey(id) && backgrounds.getOrDefault(id, 0) == 0) paintOf(id, view).setColor(value > 0 ? material() : 0);
+            if (!hasGradient(id) && backgrounds.getOrDefault(id, 0) == 0) { stopFade(id); paintOf(id, view).setColor(flatOf(id)); }
         }
         else if (code == 8) {
             backgrounds.put(id, value);
             GradientDrawable paint = paintOf(id, view);
-            int to = value == 0 ? (blurs.contains(id) ? material() : 0) : argb(value);
+            int to = flatOf(id);
+            stopFade(id);
             int[] motion = motionOf(id, view);
             android.content.res.ColorStateList from = paint.getColor();
             if (motion == null || from == null) paint.setColor(to);
@@ -273,6 +316,7 @@ final class UiProps {
                 fade.setDuration(motion[0]);
                 fade.setInterpolator(interpolator(motion[1]));
                 fade.addUpdateListener(a -> paint.setColor((int)a.getAnimatedValue()));
+                fades.put(id, fade);
                 fade.start();
             }
         }
@@ -283,7 +327,7 @@ final class UiProps {
         } else if (code == 12 || code == 13) {
             int[] border = borders.computeIfAbsent(id, k -> new int[] {0, 0});
             border[code - 12] = value;
-            paintOf(id, view).setStroke(Math.round(border[0] * d), border[1] == 0 ? 0xff000000 : argb(border[1]));
+            applyBorder(id, view);
         } else if (code == 14) paintOf(id, view).setCornerRadius(value * d);
         // Elevation casts the platform's shadow from the outline of the view's background.
         else if (code == 46) view.setElevation(value * d);
@@ -294,9 +338,9 @@ final class UiProps {
             filterImage((ImageView)view);
         }
         else if (code == 15) {
-            int[] motion = motionOf(id, view);
-            if (motion == null) view.setAlpha(value / 100f);
-            else view.animate().alpha(value / 100f).setDuration(motion[0]).setInterpolator(interpolator(motion[1])).start();
+            android.view.ViewPropertyAnimator animator = animatorOf(id, view);
+            if (animator == null) view.setAlpha(value / 100f);
+            else animator.alpha(value / 100f).start();
         }
         else if (code >= 35 && code <= 38) {
             transforms.computeIfAbsent(id, k -> new int[] {0, 0, 100, 0})[code - 35] = value;
