@@ -40,7 +40,7 @@ Column(Style{padding: 16, gap: 12, background: rgb(255, 255, 255), radius: 16}) 
 | `gradient_angle` | 180 | The gradient's direction in degrees, as CSS: 180 top to bottom, 90 left to right, 135 corner to corner (Android turns it to the nearest 45). |
 | `pixelated` | false | An `Image` scales without smoothing, each pixel a sharp square, for pixel art (CSS `image-rendering: pixelated`). |
 | `hue` | 0 | Turns an `Image`'s colors around the color wheel, in degrees, keeping how light each one is: one sprite or icon in several colors. |
-| `saturation` | 100 | How vivid an `Image`'s colors are, in percent: 0 is grays, 100 as they are, 200 twice as strong. The same result on every host. |
+| `saturation` | 100 | How vivid an `Image`'s colors are, in percent: 0 is grays, 100 as they are, 200 twice as strong. The same result on every host; on the web `hue` and `saturation` also reach the image's own background, border and shadow: put those on a View around it. |
 | `blur` | 0 | Shows what is behind the element blurred, as frosted glass, with `background` as a tint over it: iOS's system materials (the nearest to the radius, in points), CSS `backdrop-filter` on the web. Android cannot blur behind a view and paints a translucent material instead. |
 | `font` | null | Draws the text in a font file from `assets/` (`"fonts/VT323.ttf"`, TrueType or OpenType), loaded once; one file per weight, so `font_weight` does not apply. A file that does not load leaves the system font. |
 | `grid_columns`, `grid_rows` | null | Track lists that make the element a grid: points, `fr` fractions and `auto`, as `"80 1fr auto"`. See [grid](#grid). |

@@ -19,8 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A modal with an opacity of its own that fades in stays at it (iOS showed it opaque; macOS and
+  the web jumped), and one without a background keeps its dim when it loses its blur or its
+  gradient (iOS, macOS).
+- iOS: a multiline `Input` with a radius and a shadow keeps its scrolled text inside.
 - An element whose shape changes in place (a FlatList where a Scroll was, a NativeView of
-  another type, a scroll that gains or loses its RefreshControl) is made again: it freed its
+  another type, a scroll that loses its RefreshControl) is made again: it freed its
   rows twice, or missed the props that had not changed.
 - State staged by a render that throws (`ui_on_long_press` and the like) no longer goes to the
   first element of the ErrorBoundary's fallback.

@@ -176,8 +176,8 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
         else if (kind == 7) YGNodeStyleSetFlexWrap(node.yoga, before ? YGWrapWrap : YGWrapNoWrap);
         else if (kind == 8) {
             UIView *view = node.view;
-            UIColor *color = colorOf(before) ?: node.kind == 12 ? [UIColor colorWithWhite:0 alpha:0.4] : nil;
             node.gradientFrom = before;
+            UIColor *color = backgroundOf(node);
             if (node.gradient) applyGradient(node);
             else if (node.blur) node.blur.contentView.backgroundColor = color;
             else animated(node, ^{ view.backgroundColor = color; });
@@ -186,7 +186,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             if (kind == 50) node.gradientTo = before; else node.gradientAngle = before;
             applyGradient(node);
             // The gradient paints the background: the view's own color goes under it clear.
-            node.view.backgroundColor = node.gradient ? UIColor.clearColor : colorOf(node.gradientFrom);
+            node.view.backgroundColor = node.gradient ? UIColor.clearColor : backgroundOf(node);
         }
         else if (kind == 52) applyBlur(node, before);
         else if (kind == 9) { node.textColor = before; applyColor(node, colorOf(before)); }

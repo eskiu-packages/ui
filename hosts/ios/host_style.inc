@@ -52,7 +52,7 @@ static void applyLabel(UiHostNode *node) {
 // image. A clipped view's shadow is clipped too (a layer cannot do both).
 static void applyClip(UiHostNode *node) {
     node.view.clipsToBounds = node.clip || node.cover || (node.radius > 0 && !node.view.layer.shadowOpacity) ||
-                              node.kind == 13 || node.kind == 6;
+                              node.kind == 13 || [node.view isKindOfClass:UIScrollView.class];
 }
 
 // Siblings drawn and hit in z index order (prop 87), the children's order among equals.
@@ -106,8 +106,9 @@ static void appearModal(UiHostNode *node) {
         } completion:nil];
         return;
     }
+    CGFloat shown = layer.alpha;   // Style.opacity
     layer.alpha = 0;
-    [UIView animateWithDuration:0.2 animations:^{ layer.alpha = 1; }];
+    [UIView animateWithDuration:0.2 animations:^{ layer.alpha = shown; }];
 }
 
 // Props 73 to 91 and a switch's or slider's accent; false when the code is not one of them.

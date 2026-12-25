@@ -323,7 +323,7 @@ static void appearModals(void) {
         CAMediaTimingFunction *curve = [CAMediaTimingFunction functionWithControlPoints:0.2 :0.8 :0.2 :1];
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
         fade.fromValue = @0;
-        fade.toValue = @1;
+        fade.toValue = @(modal.view.layer.opacity);
         fade.duration = 0.22;
         fade.timingFunction = curve;
         [modal.view.layer addAnimation:fade forKey:@"appear"];

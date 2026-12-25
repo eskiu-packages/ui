@@ -213,7 +213,7 @@ static void applyBlur(UiHostNode *node, int radius) {
     if (radius <= 0) {
         [node.blur removeFromSuperview];
         node.blur = nil;
-        if (!node.gradient) node.view.layer.backgroundColor = colorOf(node.background).CGColor;
+        if (!node.gradient) node.view.layer.backgroundColor = backgroundOf(node).CGColor;
         return;
     }
     if (!node.blur) {
@@ -227,7 +227,7 @@ static void applyBlur(UiHostNode *node, int radius) {
     }
     node.blur.material = radius <= 10 ? NSVisualEffectMaterialHUDWindow : radius <= 20 ? NSVisualEffectMaterialPopover
                        : radius <= 35 ? NSVisualEffectMaterialMenu : NSVisualEffectMaterialUnderWindowBackground;
-    if (!node.gradient) node.view.layer.backgroundColor = colorOf(node.background).CGColor;
+    if (!node.gradient) node.view.layer.backgroundColor = backgroundOf(node).CGColor;
 }
 
 // The inner view of a box with Style.clip and a shadow (applyMasks): it clips the children to

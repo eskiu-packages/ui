@@ -117,7 +117,7 @@ export function appear(modal) {
   modal.uiAppeared = true;
   if (modal.uiAppear === 2 || reduced() || typeof modal.animate !== 'function') return;
   const timing = {duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)'};
-  modal.animate([{opacity: 0}, {opacity: 1}], timing);
+  modal.animate([{opacity: 0}, {}], timing);   // to its own opacity
   const panel = modal.firstElementChild;
   if (modal.uiPresentation === 1 && panel?.animate) {
     panel.animate([{transform: 'translateY(100%)'}, {transform: 'none'}], timing);

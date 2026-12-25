@@ -4529,7 +4529,8 @@ scales an Image without smoothing, each pixel a sharp square (pixel art; CSS's
 image-rendering: pixelated). `hue` (degrees) turns an Image's colors around the color wheel
 and `saturation` (percent; 100 as they are, 0 grays, over 100 stronger) sets how vivid they
 are, both keeping how light each one is: the same result on every host, for a sprite or an
-icon in several colors. `gradient` paints the background as a linear gradient from
+icon in several colors. On the web the image's own background, border and shadow turn with
+it: put those on a View around it. `gradient` paints the background as a linear gradient from
 `background` (transparent when unset) to this color (RGBA), along `gradient_angle` degrees
 as CSS measures it: 180 (the default) top to bottom, 90 left to right, 135 corner to corner.
 `blur` (points, 0: none) shows what is behind the element blurred, as frosted glass, under

@@ -381,6 +381,11 @@ static void loadImage(UiHostNode *node, NSString *source) {
     dispatch_async(dispatch_get_main_queue(), ^{ if (node.imageLoad == load) reportImage(node, image); });
 }
 
+// A view's background: its own, or what a modal with none puts over the app.
+static UIColor *backgroundOf(UiHostNode *node) {
+    return colorOf(node.gradientFrom) ?: node.kind == 12 ? [UIColor colorWithWhite:0 alpha:0.4] : nil;
+}
+
 // The gradient layer for a node's colors and angle, made, updated or dropped.
 static void applyGradient(UiHostNode *node) {
     if (!node.gradientTo) { [node.gradient removeFromSuperlayer]; node.gradient = nil; return; }
@@ -399,7 +404,7 @@ static void applyGradient(UiHostNode *node) {
 // A backdrop blur: the system material nearest the radius (they adapt to dark mode).
 static void applyBlur(UiHostNode *node, int radius) {
     if (radius <= 0) {
-        if (node.blur && !node.gradient) node.view.backgroundColor = colorOf(node.gradientFrom);
+        if (node.blur && !node.gradient) node.view.backgroundColor = backgroundOf(node);
         [node.blur removeFromSuperview]; node.blur = nil; return;
     }
     UIBlurEffectStyle style = radius <= 10 ? UIBlurEffectStyleSystemUltraThinMaterial
@@ -416,7 +421,7 @@ static void applyBlur(UiHostNode *node, int radius) {
     }
     node.blur.effect = [UIBlurEffect effectWithStyle:style];
     // The background tints the material, over the blur.
-    node.blur.contentView.backgroundColor = colorOf(node.gradientFrom);
+    node.blur.contentView.backgroundColor = backgroundOf(node);
     if (!node.gradient) node.view.backgroundColor = UIColor.clearColor;
 }
 
