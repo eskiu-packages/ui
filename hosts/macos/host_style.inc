@@ -129,6 +129,34 @@ static void applyColor(UiHostNode *node) {
     applyLabel(node);
 }
 
+// The node's picture as its hue and saturation (props 92 and 93) make it.
+static void showPicture(UiHostNode *node) {
+    NSImage *image = node.picture;
+    float m[9];
+    if (image && ui_image_matrix(node.hue, node.saturation, m)) {
+        NSInteger w = 0, h = 0;
+        for (NSImageRep *rep in image.representations) { w = std::max(w, rep.pixelsWide); h = std::max(h, rep.pixelsHigh); }
+        // A vector picture has no pixels of its own.
+        if (w <= 0 || h <= 0) { w = std::lround(image.size.width * 2); h = std::lround(image.size.height * 2); }
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef context = CGBitmapContextCreate(NULL, w, h, 8, w * 4, space, (uint32_t)kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(space);
+        if (context) {
+            [NSGraphicsContext saveGraphicsState];
+            NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:NO];
+            [image drawInRect:NSMakeRect(0, 0, w, h) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
+            [NSGraphicsContext restoreGraphicsState];
+            ui_image_recolor((uint8_t *)CGBitmapContextGetData(context), (size_t)(w * h), m);
+            CGImageRef drawn = CGBitmapContextCreateImage(context);
+            image = [[NSImage alloc] initWithCGImage:drawn size:image.size];
+            CGImageRelease(drawn);
+            CGContextRelease(context);
+        }
+    }
+    ((UiImageView *)node.view).image = image;
+    [node.view setNeedsDisplay:YES];
+}
+
 // A bundled resource by file name, or an http(s) URL fetched in the background. The image
 // changes the node's measured size, so the layout runs again when it arrives. Whether it
 // loaded goes to the app when it listens (prop 84), after the commit that set it.
@@ -142,7 +170,7 @@ static void imageLoaded(UiHostNode *node, NSString *source, bool loaded) {
 static void loadImage(UiHostNode *node, NSString *source) {
     UiImageView *view = (UiImageView *)node.view;
     YGNodeRef yoga = node.yoga;
-    view.image = nil;
+    node.picture = view.image = nil;
     view.source = source;
     if (!source) return;
     if ([source hasPrefix:@"http://"] || [source hasPrefix:@"https://"]) {
@@ -150,8 +178,8 @@ static void loadImage(UiHostNode *node, NSString *source) {
         [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *r, NSError *e) {
             NSImage *image = data ? [[NSImage alloc] initWithData:data] : nil;
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (view.source != source) return;
-                view.image = image; [view setNeedsDisplay:YES]; YGNodeMarkDirty(yoga); relayout();
+                if (view.source != source || nodes[@(node.nodeId)] != node) return;   // gone, its Yoga node too
+                node.picture = image; showPicture(node); YGNodeMarkDirty(yoga); relayout();
                 imageLoaded(node, source, image != nil);
             });
         }] resume];
@@ -159,8 +187,8 @@ static void loadImage(UiHostNode *node, NSString *source) {
     }
     NSString *path = [source hasPrefix:@"file://"] ? [NSURL URLWithString:source].path
                    : [source hasPrefix:@"/"] ? source : [NSBundle.mainBundle pathForResource:source ofType:nil];
-    view.image = path ? [[NSImage alloc] initWithContentsOfFile:path] : nil;
-    [view setNeedsDisplay:YES];
+    node.picture = path ? [[NSImage alloc] initWithContentsOfFile:path] : nil;
+    showPicture(node);
     YGNodeMarkDirty(yoga);
     imageLoaded(node, source, view.image != nil);
 }

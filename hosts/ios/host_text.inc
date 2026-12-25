@@ -44,10 +44,11 @@ static void applyLabel(UiHostNode *node);
 static void applyFont(UiHostNode *node) {
     static UIFont *buttonFont;
     if (!buttonFont) buttonFont = [UIButton buttonWithType:UIButtonTypeSystem].titleLabel.font;
-    CGFloat size = node.fontSize > 0 ? node.fontSize : 18;
+    bool button = node.kind == 4;
+    CGFloat size = node.fontSize > 0 ? node.fontSize : button ? buttonFont.pointSize : 18;
     NSString *custom = node.fontFile ? fontName(node.fontFile) : nil;
     UIFont *font = custom ? [UIFont fontWithName:custom size:size] : nil;
-    if (!font) font = node.kind == 4 && !node.fontSet ? buttonFont : [UIFont systemFontOfSize:size weight:weightOf(node.fontWeight)];
+    if (!font) font = button && node.fontSize <= 0 && node.fontWeight <= 0 ? buttonFont : [UIFont systemFontOfSize:size weight:weightOf(node.fontWeight)];
     if (node.italic) {
         // A face without an italic (a custom font) stays upright.
         UIFontDescriptor *slanted = [font.fontDescriptor fontDescriptorWithSymbolicTraits:

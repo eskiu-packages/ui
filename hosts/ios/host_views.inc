@@ -56,7 +56,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
         UiHostNode *node = [UiHostNode new];
         node.gradientAngle = 180;
         node.nodeId = id;
-        node.scalePercent = 100;
+        node.scalePercent = node.saturation = 100;
         node.generation = generation;
         node.kind = kind;
         node.yoga = YGNodeNew();
@@ -161,7 +161,9 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             applyInputPadding(node);
         }
         else if (kind == 3) {
-            if (before) [node.view becomeFirstResponder]; else [node.view resignFirstResponder];
+            // Once it is in the window: a new input is not yet.
+            if (before) wantsFocus = node;
+            else { if (wantsFocus == node) wantsFocus = nil; [node.view resignFirstResponder]; }
         } else if (kind == 4) {
             if (before) YGNodeStyleSetWidth(node.yoga, before); else YGNodeStyleSetWidthAuto(node.yoga);
         } else if (kind == 5) {
@@ -174,7 +176,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
         else if (kind == 7) YGNodeStyleSetFlexWrap(node.yoga, before ? YGWrapWrap : YGWrapNoWrap);
         else if (kind == 8) {
             UIView *view = node.view;
-            UIColor *color = colorOf(before);
+            UIColor *color = colorOf(before) ?: node.kind == 12 ? [UIColor colorWithWhite:0 alpha:0.4] : nil;
             node.gradientFrom = before;
             if (node.gradient) applyGradient(node);
             else if (node.blur) node.blur.contentView.backgroundColor = color;
@@ -188,10 +190,10 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
         }
         else if (kind == 52) applyBlur(node, before);
         else if (kind == 9) { node.textColor = before; applyColor(node, colorOf(before)); }
-        else if (kind == 10) { node.fontSize = before; node.fontSet = true; applyFont(node); }
-        else if (kind == 11) { node.fontWeight = before; node.fontSet = true; applyFont(node); }
+        else if (kind == 10) { node.fontSize = before; applyFont(node); }
+        else if (kind == 11) { node.fontWeight = before; applyFont(node); }
         else if (kind == 12) { node.view.layer.borderWidth = before; YGNodeStyleSetBorder(node.yoga, YGEdgeAll, before); }
-        else if (kind == 13) node.view.layer.borderColor = colorOf(before).CGColor;
+        else if (kind == 13) node.view.layer.borderColor = (colorOf(before) ?: UIColor.blackColor).CGColor;
         else if (kind == 14) {
             node.radius = before;
             CGSize size = node.view.bounds.size;
@@ -202,6 +204,10 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             node.view.contentMode = before ? UIViewContentModeScaleAspectFill : UIViewContentModeScaleAspectFit;
             node.cover = before != 0;
             applyClip(node);
+        }
+        else if (kind == 92 || kind == 93) {
+            if (kind == 92) node.hue = before; else node.saturation = before;
+            if (node.picture) showPicture(node);
         }
         else if (kind == 48 && [node.view isKindOfClass:UIImageView.class]) {
             NSString *filter = before ? kCAFilterNearest : kCAFilterLinear;
@@ -252,15 +258,17 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             UISlider *slider = (UISlider *)node.view;
             if (kind == 33) slider.minimumValue = before;
             else if (kind == 34) slider.maximumValue = before;
-            else { slider.value = before; node.sliderValue = before; }
+            else node.sliderValue = before;
+            slider.value = node.sliderValue;   // the control cuts it to the range it had
         } else if (kind == 41) {
-            for (UIGestureRecognizer *g in node.view.gestureRecognizers.copy) {
-                if ([g isKindOfClass:UIPanGestureRecognizer.class]) [node.view removeGestureRecognizer:g];
-            }
+            // Only the one added here: a scroll has its own, which scrolls it.
+            if (node.pan) [node.view removeGestureRecognizer:node.pan];
+            node.pan = nil;
             if (before) {
                 node.view.tag = id;
                 node.view.userInteractionEnabled = YES;
-                [node.view addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:events action:@selector(pan:)]];
+                node.pan = [[UIPanGestureRecognizer alloc] initWithTarget:events action:@selector(pan:)];
+                [node.view addGestureRecognizer:node.pan];
             }
         } else if (kind == 31) {
             for (UIGestureRecognizer *g in node.view.gestureRecognizers.copy) {
@@ -300,7 +308,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             node.labelled = value != nil;
             node.view.accessibilityLabel = value;
             if (node.access) applyAccess(node);
-        } else if (kind == 5) { node.fontFile = value; node.fontSet = true; applyFont(node); }
+        } else if (kind == 5) { node.fontFile = value; applyFont(node); }
         else if (kind == 2) { node.placeholder = value; applyPlaceholder(node); }
         else if (accessText(node, kind, value)) {}
         else if (kind == 3 && [node.view isKindOfClass:UIImageView.class]) loadImage(node, value);
@@ -517,6 +525,7 @@ static void relayout(void) {
         place(modal.yoga, modal.view);
         appearModal(modal);
     }
+    focusWanted();
 }
 
 extern "C" void ui_host_ready(void) {

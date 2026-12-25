@@ -6,6 +6,7 @@
 #include <yoga/Yoga.h>
 #include "../commit.h"
 #include "../grid.h"
+#include "../image_color.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
@@ -49,6 +50,8 @@ static bool driverHostRequest(const std::string &request, std::string &answer);
 @property(nonatomic) bool slideIn;
 @property(nonatomic) bool layoutListening;
 @property(nonatomic) int sliderValue;
+@property(nonatomic, strong) NSImage *picture;   // an image as loaded, before its hue and saturation
+@property(nonatomic) int hue, saturation;
 // Transforms (translate in points, scale in percent, rotate in degrees) and the transition
 // that animates changes (ms, Easing).
 @property(nonatomic) int translateX, translateY, scalePercent, rotateDegrees, transitionMs, easing;
@@ -107,6 +110,8 @@ static int launchExample;
 static std::vector<double> frameTimes;
 static bool tickScheduled;
 static void relayout(void);
+// The input the app focused (prop 3), until it is laid out in the window.
+static __weak UiHostNode *wantsFocus;
 static UiHostNode *nodeOf(NSView *view) { return view ? [viewNodes objectForKey:view] : nil; }
 // From host_access.inc: Style.disabled on the node or above it, and what a view with an
 // element role and no label of its own reads (nil for other views).
@@ -380,6 +385,10 @@ static NSColor *colorOf(int value) {
                                alpha:(v & 255) / 255.0];
 }
 
+// What a modal with no background of its own puts over the app.
+static NSColor *modalDim(void) { return [NSColor colorWithWhite:0 alpha:0.4]; }
+static NSColor *backgroundOf(UiHostNode *node) { return colorOf(node.background) ?: node.kind == 12 ? modalDim() : nil; }
+
 // A layer property set, and animated from where it shows by the node's transition when it has
 // one and is on screen. The animations run on the layer's clock, which the driver owns in a
 // dev build.
@@ -389,7 +398,11 @@ static void animateLayer(UiHostNode *node, CALayer *layer, NSString *key, id to)
     [CATransaction setDisableActions:YES];
     [layer setValue:to forKeyPath:key];
     [CATransaction commit];
-    if (node.transitionMs <= 0 || !node.view.window || !from) return;
+    if (node.transitionMs <= 0 || !node.view.window || !from) {
+        // One still running would show over the new value until it ends.
+        [layer removeAnimationForKey:key];
+        return;
+    }
     CFTimeInterval duration = node.transitionMs / 1000.0;
     CABasicAnimation *animation;
     if (node.easing == 4) {
@@ -532,7 +545,7 @@ static void screenActive(UiHostNode *node, int active) {
     } else if (node.wasActive) {
         NSView *view = node.view;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSlide * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (YGNodeStyleGetDisplay(node.yoga) == YGDisplayNone) view.hidden = YES;
+            if (nodes[@(node.nodeId)] == node && YGNodeStyleGetDisplay(node.yoga) == YGDisplayNone) view.hidden = YES;
         });
     } else node.view.hidden = YES;
 }

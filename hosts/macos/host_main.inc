@@ -129,6 +129,10 @@ static void relayout(void) {
         ui_grid_calculate(modal.yoga, screen.size.width, screen.size.height, ui_layout_direction());
         place(modal.yoga);
     }
+    UiHostNode *focus = wantsFocus;
+    if (!focus.view.window) return;
+    wantsFocus = nil;
+    [focus.view.window makeFirstResponder:isTextArea(focus.view) ? ((UiTextArea *)focus.view).textView : focus.view];
 }
 
 // The app's window: Escape, at the end of the responder chain, is back (the newest modal

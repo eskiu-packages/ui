@@ -52,7 +52,7 @@ static void applyLabel(UiHostNode *node) {
 // image. A clipped view's shadow is clipped too (a layer cannot do both).
 static void applyClip(UiHostNode *node) {
     node.view.clipsToBounds = node.clip || node.cover || (node.radius > 0 && !node.view.layer.shadowOpacity) ||
-                              node.kind == 13;
+                              node.kind == 13 || node.kind == 6;
 }
 
 // Siblings drawn and hit in z index order (prop 87), the children's order among equals.

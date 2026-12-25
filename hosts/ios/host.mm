@@ -5,6 +5,7 @@
 #include <yoga/Yoga.h>
 #include "../commit.h"
 #include "../grid.h"
+#include "../image_color.h"
 #include "ui_native.h"
 #include <chrono>
 #include <cmath>
@@ -47,6 +48,10 @@ static std::string driverCarry(const std::string &directive);
 @property(nonatomic) int nodeId;
 // A slider's value as last shown or reported, in whole steps.
 @property(nonatomic) int sliderValue;
+@property(nonatomic, strong) UIImage *picture;   // an image as loaded, before its hue and saturation
+@property(nonatomic) int hue, saturation;
+@property(nonatomic) int imageLoad;
+@property(nonatomic, strong) UIGestureRecognizer *pan;   // the app's, not a scroll's own
 // Transforms (translate in points, scale in percent, rotate in degrees) and the transition
 // that animates changes (ms, Easing).
 @property(nonatomic) int translateX, translateY, scalePercent, rotateDegrees, transitionMs, easing;
@@ -66,7 +71,7 @@ static std::string driverCarry(const std::string &directive);
 // the spoken value and hint, whether the app gave a label, and once any was set (`access`) the
 // traits and element flag the view had.
 @property(nonatomic) int role, checked, selected, expanded, rangeNow, rangeMin, rangeMax;
-@property(nonatomic) bool disabled, access, labelled, baseElement, fontSet;
+@property(nonatomic) bool disabled, access, labelled, baseElement;
 @property(nonatomic) UIAccessibilityTraits baseTraits;
 @property(nonatomic, copy) NSString *accessValue, *accessHint;
 // A text input's options (host_input.inc), and what a swap between field and text view keeps.
@@ -123,6 +128,14 @@ static YGSize measure(YGNodeConstRef yoga, float width, YGMeasureMode widthMode,
 }
 
 static void relayout(void);
+// The input the app focused (prop 3), until it is laid out in the window.
+static __weak UiHostNode *wantsFocus;
+static void focusWanted(void) {
+    UiHostNode *node = wantsFocus;
+    if (!node.view.window) return;
+    wantsFocus = nil;
+    [node.view becomeFirstResponder];
+}
 // Whether the layout runs right to left: the user's language is written so (host_style.inc).
 static bool layoutRTL;
 
@@ -236,7 +249,7 @@ static void screenActive(UiHostNode *node, int active) {
     } else if (node.wasActive) {
         UIView *view = node.view;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSlide * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (YGNodeStyleGetDisplay(node.yoga) == YGDisplayNone) view.hidden = YES;
+            if (nodes[@(node.nodeId)] == node && YGNodeStyleGetDisplay(node.yoga) == YGDisplayNone) view.hidden = YES;
         });
     } else node.view.hidden = YES;
 }
@@ -306,6 +319,31 @@ static UIColor *colorOf(int value) {
                             blue:((v >> 8) & 255) / 255.0 alpha:(v & 255) / 255.0];
 }
 
+// The node's picture as its hue and saturation (props 92 and 93) make it.
+static void showPicture(UiHostNode *node) {
+    UIImage *image = node.picture;
+    float m[9];
+    if (image && ui_image_matrix(node.hue, node.saturation, m)) {
+        size_t w = (size_t)std::lround(image.size.width * image.scale), h = (size_t)std::lround(image.size.height * image.scale);
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef context = CGBitmapContextCreate(NULL, w, h, 8, w * 4, space, (uint32_t)kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(space);
+        if (context) {
+            CGContextTranslateCTM(context, 0, h);
+            CGContextScaleCTM(context, 1, -1);
+            UIGraphicsPushContext(context);
+            [image drawInRect:CGRectMake(0, 0, w, h)];
+            UIGraphicsPopContext();
+            ui_image_recolor((uint8_t *)CGBitmapContextGetData(context), w * h, m);
+            CGImageRef drawn = CGBitmapContextCreateImage(context);
+            image = [UIImage imageWithCGImage:drawn scale:image.scale orientation:UIImageOrientationUp];
+            CGImageRelease(drawn);
+            CGContextRelease(context);
+        }
+    }
+    ((UIImageView *)node.view).image = image;
+}
+
 // An Image's load or failure, to the app when it listens (ui_on_image).
 static void reportImage(UiHostNode *node, UIImage *image) {
     if (node.imageListening && nodes[@(node.nodeId)] == node) ui_dispatch_image(node.nodeId, node.generation, image ? 1 : 0);
@@ -316,14 +354,17 @@ static void reportImage(UiHostNode *node, UIImage *image) {
 static void loadImage(UiHostNode *node, NSString *source) {
     UIImageView *view = (UIImageView *)node.view;
     YGNodeRef yoga = node.yoga;
-    view.image = nil;
+    node.picture = view.image = nil;
+    // The latest load: one before it that ends later is not shown.
+    int load = ++node.imageLoad;
     if (!source) return;
     if ([source hasPrefix:@"http://"] || [source hasPrefix:@"https://"]) {
         NSURL *url = [NSURL URLWithString:source];
         [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *r, NSError *e) {
             UIImage *image = data ? [UIImage imageWithData:data] : nil;
             dispatch_async(dispatch_get_main_queue(), ^{
-                view.image = image; YGNodeMarkDirty(yoga); relayout();
+                if (nodes[@(node.nodeId)] != node || node.imageLoad != load) return;   // gone, its Yoga node too
+                node.picture = image; showPicture(node); YGNodeMarkDirty(yoga); relayout();
                 reportImage(node, image);
             });
         }] resume];
@@ -332,11 +373,12 @@ static void loadImage(UiHostNode *node, NSString *source) {
     // A file by its absolute path (a photo the app saved) or a file:// URL, else a bundled one.
     NSString *path = [source hasPrefix:@"file://"] ? [NSURL URLWithString:source].path
                    : [source hasPrefix:@"/"] ? source : [NSBundle.mainBundle pathForResource:source ofType:nil];
-    view.image = path ? [UIImage imageWithContentsOfFile:path] : nil;
+    node.picture = path ? [UIImage imageWithContentsOfFile:path] : nil;
+    showPicture(node);
     YGNodeMarkDirty(yoga);
     UIImage *image = view.image;
     // After the commit that set the source, as the web reports it.
-    dispatch_async(dispatch_get_main_queue(), ^{ reportImage(node, image); });
+    dispatch_async(dispatch_get_main_queue(), ^{ if (node.imageLoad == load) reportImage(node, image); });
 }
 
 // The gradient layer for a node's colors and angle, made, updated or dropped.

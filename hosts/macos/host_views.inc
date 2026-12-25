@@ -230,7 +230,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         UiHostNode *node = [UiHostNode new];
         node.gradientAngle = 180;
         node.nodeId = id;
-        node.scalePercent = 100;
+        node.scalePercent = node.saturation = 100;
         node.generation = generation;
         node.kind = kind;
         node.yoga = YGNodeNew();
@@ -315,7 +315,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         }
         node.view.wantsLayer = YES;
         node.view.autoresizesSubviews = NO;
-        if (kind == 12) node.view.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.4].CGColor;
+        if (kind == 12) node.view.layer.backgroundColor = modalDim().CGColor;
         [viewNodes setObject:node forKey:node.view];
         if (ui_layout_rtl()) { applyDirection(node); applyLabel(node); }
         YGNodeSetContext(node.yoga, (__bridge void *)node);
@@ -340,7 +340,9 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             // A text area's focus is its text view's; a field's is its field editor's.
             NSView *target = isTextArea(node.view) ? ((UiTextArea *)node.view).textView : node.view;
             NSResponder *first = node.view.window.firstResponder;
-            if (before) [node.view.window makeFirstResponder:target];
+            // Once it is in the window: a new input is not yet.
+            if (wantsFocus == node) wantsFocus = nil;
+            if (before) wantsFocus = node;
             else if (first == target || (first && [first isKindOfClass:NSTextView.class] &&
                      (__bridge void *)((NSTextView *)first).delegate == (__bridge void *)node.view))
                 [node.view.window makeFirstResponder:nil];
@@ -355,12 +357,12 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         else if (kind == 8) {
             node.background = before;
             if (node.gradient) applyGradient(node);
-            else animateLayer(node, node.view.layer, @"backgroundColor", (__bridge NSObject *)colorOf(before).CGColor);
+            else animateLayer(node, node.view.layer, @"backgroundColor", (__bridge NSObject *)backgroundOf(node).CGColor);
             applyStyled(node);
         } else if (kind == 50 || kind == 51) {
             if (kind == 50) node.gradientTo = before; else node.gradientAngle = before;
             applyGradient(node);
-            node.view.layer.backgroundColor = node.gradient ? nil : colorOf(node.background).CGColor;
+            node.view.layer.backgroundColor = node.gradient ? nil : backgroundOf(node).CGColor;
         } else if (kind == 52) applyBlur(node, before);
         else if (kind == 9) { node.textColor = before; applyColor(node); applyAccent(node); }
         else if (kind == 10) { node.fontSize = before; applyFont(node); }
@@ -370,7 +372,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             node.view.layer.borderWidth = before;
             YGNodeStyleSetBorder(node.yoga, YGEdgeAll, before);
             applyStyled(node);
-        } else if (kind == 13) node.view.layer.borderColor = colorOf(before).CGColor;
+        } else if (kind == 13) node.view.layer.borderColor = (colorOf(before) ?: NSColor.blackColor).CGColor;
         else if (kind == 14) {
             node.radius = before;
             NSSize size = node.view.bounds.size;
@@ -380,6 +382,9 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         } else if (kind == 47 && [node.view isKindOfClass:UiImageView.class]) {
             ((UiImageView *)node.view).cover = before != 0;
             [node.view setNeedsDisplay:YES];
+        } else if (kind == 92 || kind == 93) {
+            if (kind == 92) node.hue = before; else node.saturation = before;
+            if (node.picture) showPicture(node);
         } else if (kind == 48 && [node.view isKindOfClass:UiImageView.class]) {
             ((UiImageView *)node.view).pixelated = before != 0;
             [node.view setNeedsDisplay:YES];
@@ -421,7 +426,8 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             NSSlider *slider = (NSSlider *)node.view;
             if (kind == 33) slider.minValue = before;
             else if (kind == 34) slider.maxValue = before;
-            else { slider.doubleValue = before; node.sliderValue = before; }
+            else node.sliderValue = before;
+            slider.doubleValue = node.sliderValue;   // the control cuts it to the range it had
         } else if (kind == 41) setGestures(node, NSPanGestureRecognizer.class, before, @selector(pan:));
         else if (kind == 31) hoverListen(node.view, before);
         else if (kind == 49) setGestures(node, NSPressGestureRecognizer.class, before, @selector(longPress:));
