@@ -135,6 +135,13 @@ echo "// BROKEN" >> build/newapp/src/main.esk
 wait_for 1 '"version": 2, "error": "error: src/main.esk:1:1: broken'
 sed -i.bak '/BROKEN/d' build/newapp/src/main.esk
 wait_for 2 '"version": 3, "error": ""'
+# A folder named build inside the sources is not one of them; a file next to it is.
+mkdir -p build/newapp/native/lib/build
+echo 1 > build/newapp/native/lib/build/out.txt
+sleep 1
+curl -s "http://127.0.0.1:8797/__ui/wait?v=0" | grep -q '"version": 3' || { echo "FAIL ui serve: built for a file under build/"; kill "$(cat build/serve.pid)"; exit 1; }
+echo 1 > build/newapp/native/lib/in.txt
+wait_for 3 '"version": 4, "error": ""'
 kill "$(cat build/serve.pid)"
 echo "PASS ui serve"
 # --json: the compiler's text diagnostics converted to JSON lines (a compiler without

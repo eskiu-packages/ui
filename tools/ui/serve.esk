@@ -69,7 +69,12 @@ bool serve_files_ready;
 // the same second has the same one).
 void serve_mix_file(string path) {
     FileStat st;
-    if (fs_stat(path, &st) != 0 || !st.is_file) { return; }
+    if (fs_stat(path, &st) == 0 && st.is_file) { serve_mix_seen(path, &st); }
+}
+
+// serve_mix_file for a file already looked at.
+void serve_mix_seen(string path, FileStat* seen) {
+    FileStat st = *seen;
     if (!serve_files_ready) { Map_init<ServeFile>(&serve_files, 64); serve_files_ready = true; }
     int created = 0;
     *ServeFile known = Map_at<ServeFile>(&serve_files, path, &created);
@@ -93,7 +98,27 @@ void serve_mix_named(string dir, string name) {
     free(path);
 }
 
-// Every package's src, native, hosts and assets, and the app's ui.toml, eskiu.toml and lock.
+// Every file under `dir`, but not in a folder named build (what a native library or a tool
+// makes next to its sources: writing there is no change to build for).
+void serve_mix_tree(string dir) {
+    List<String> names;
+    defer fs_list_free(&names);
+    if (fs_list_dir(dir, &names) != 0) { return; }
+    for (i in 0..names.size) {
+        string name = names.data[i].data;
+        string path = join(dir, name);
+        FileStat st;
+        FileStat link;
+        if (fs_stat(path, &st) == 0) {
+            if (st.is_file) { serve_mix_seen(path, &st); }
+            else if (st.is_dir && strcmp(name, "build") != 0 && fs_lstat(path, &link) == 0 && !link.is_symlink) { serve_mix_tree(path); }
+        }
+        free(path);
+    }
+}
+
+// Every package's src, native, hosts and assets (serve_mix_tree), and the app's ui.toml,
+// eskiu.toml and lock. The project's own build/ is not among them.
 uint64 serve_signature(Project* p) {
     serve_sum = 1469598103934665603;
     serve_now = time_now_ms() / 1000;
@@ -103,9 +128,7 @@ uint64 serve_signature(Project* p) {
         dirs.push("src"); dirs.push("native"); dirs.push("hosts"); dirs.push("assets");
         for (j in 0..dirs.size) {
             string dir = join(root, dirs.data[j]);
-            if (fs_is_dir(dir) == 1) {
-                fs_walk(dir, void(string path, bool is_dir) { if (!is_dir) { serve_mix_file(path); } });
-            }
+            serve_mix_tree(dir);
             free(dir);
         }
         dirs.free();

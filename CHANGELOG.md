@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sprite or icon in several colors, keeping how light each color is. The same matrix over the
   image's sRGB channels on every host (iOS, Android, macOS, Windows, Linux, web).
 
+### Changed
+
+- `ui serve` does not look inside folders named `build`, at any depth of `src`, `native`, `hosts`
+  and `assets`: what a native library or a tool writes there no longer starts a build.
+
 ### Fixed
 
 - An element whose shape changes in place (a FlatList where a Scroll was, a NativeView of
