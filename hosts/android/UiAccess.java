@@ -12,6 +12,7 @@ final class UiAccess {
     // What the core set on a node: role, checked, selected, expanded, the range (now, min,
     // max), the spoken value and the hint.
     static final class State {
+        boolean raised;   // its role made it important for accessibility
         int role, checked, selected, expanded, now, min, max;
         String value = "", hint = "";
         java.lang.ref.WeakReference<View> view;
@@ -72,8 +73,13 @@ final class UiAccess {
             // An alert is read when it appears and when it changes.
             view.setAccessibilityLiveRegion(state.role == 17 ? View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE : View.ACCESSIBILITY_LIVE_REGION_NONE);
             if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(state.role == 3);
-            if (state.role != 0 && state.role != 3 && state.role != 15 && view.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_AUTO)
+            if (state.role != 0 && state.role != 3 && state.role != 15 && view.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
                 view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                state.raised = true;
+            } else if (state.role == 0 && state.raised) {
+                view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+                state.raised = false;
+            }
         } else if (code == 58) state.checked = value;
         else if (code == 59) state.selected = value;
         else if (code == 60) state.expanded = value;

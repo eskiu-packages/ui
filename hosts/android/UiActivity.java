@@ -174,11 +174,14 @@ public final class UiActivity extends Activity {
                 if (activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) all = false;
             }
             if (all) { done.accept(true); return; }
+            // Android shows one request at a time and denies the others: they wait their turn.
+            if (!activity.permissionRequests.isEmpty()) { activity.waitingPermissions.add(() -> requestPermissions(permissions, done)); return; }
             int request = activity.nextPermissionRequest++;
             activity.permissionRequests.put(request, done);
             activity.requestPermissions(permissions, request);
         });
     }
+    private final java.util.ArrayDeque<Runnable> waitingPermissions = new java.util.ArrayDeque<>();
     // Another activity for its result (a picker, the camera app), for native code: `done` gets
     // the result code and the data intent (null when there is none), on the UI thread.
     public interface ActivityResult { void accept(int code, Intent data); }
@@ -220,6 +223,10 @@ public final class UiActivity extends Activity {
         boolean all = results.length > 0;
         for (int result : results) if (result != PackageManager.PERMISSION_GRANTED) all = false;
         done.accept(all);
+        // Each asks again by itself, or waits once more.
+        java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>(waitingPermissions);
+        waitingPermissions.clear();
+        for (Runnable next : waiting) next.run();
     }
     final HashMap<Integer, View> nativeViews = new HashMap<>();
     final HashMap<Integer, String> nativeTypes = new HashMap<>();

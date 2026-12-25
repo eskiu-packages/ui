@@ -26,6 +26,8 @@ final class UiStyle {
     // props (align, lines, line height), the layout animation (ms), a modal's presentation and
     // appearing, the z index, whether it listens to its image, and the frames being animated.
     private final HashMap<Integer, int[]> paddings = new HashMap<>();
+    // A measured view's padding before the app's (left, top, right, bottom).
+    private final HashMap<Integer, int[]> ownPaddings = new HashMap<>();
     private final HashMap<Integer, int[]> texts = new HashMap<>();
     private final HashMap<Integer, Integer> layoutMs = new HashMap<>();
     private final HashMap<Integer, int[]> modals = new HashMap<>();
@@ -35,17 +37,36 @@ final class UiStyle {
     private final HashMap<Integer, int[]> targets = new HashMap<>();
     // Texts the app gave a color; the others follow the system's light or dark.
     private final java.util.HashSet<Integer> colored = new java.util.HashSet<>();
+    // An image's hue and saturation (props 92 and 93).
+    private final HashMap<Integer, int[]> colors = new HashMap<>();
+    // The matrix of hosts/image_color.h over what the image view draws.
+    void imageColor(int id, android.widget.ImageView view, int code, int value) {
+        int[] color = colors.computeIfAbsent(id, k -> new int[] {0, 100});
+        color[code - 92] = value;
+        if (color[0] % 360 == 0 && color[1] == 100) { view.clearColorFilter(); return; }
+        double[] luma = {0.213, 0.715, 0.072}, turn = {-0.213, -0.715, 0.928, 0.143, 0.140, -0.283, -0.787, 0.715, 0.072};
+        double angle = Math.toRadians(color[0] % 360), s = Math.max(0, color[1]) / 100.0;
+        float[] m = new float[20];
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                m[row * 5 + col] = (float)(luma[col] + s * Math.cos(angle) * ((row == col ? 1 : 0) - luma[col])
+                                           + s * Math.sin(angle) * turn[row * 3 + col]);
+            }
+        }
+        m[18] = 1;
+        view.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+    }
     // Modals inserted since the last commit, which appear once laid out.
     private final java.util.ArrayList<Integer> appearing = new java.util.ArrayList<>();
 
     void forget(int id) {
-        paddings.remove(id); texts.remove(id); layoutMs.remove(id); modals.remove(id); imageListeners.remove(id);
+        paddings.remove(id); ownPaddings.remove(id); targets.remove(id); texts.remove(id); colors.remove(id); layoutMs.remove(id); modals.remove(id); imageListeners.remove(id);
         colored.remove(id); appearing.remove((Integer)id);
         ValueAnimator move = moving.remove(id);
         if (move != null) move.cancel();
     }
     void clear() {
-        paddings.clear(); texts.clear(); layoutMs.clear(); modals.clear(); imageListeners.clear(); colored.clear();
+        paddings.clear(); ownPaddings.clear(); targets.clear(); texts.clear(); colors.clear(); layoutMs.clear(); modals.clear(); imageListeners.clear(); colored.clear();
         appearing.clear();
         for (ValueAnimator move : moving.values()) move.cancel();
         moving.clear();
@@ -106,7 +127,13 @@ final class UiStyle {
             // A text, a field and a button pad their own text (Yoga leaves measured views unpadded).
             if (view instanceof TextView && !(view instanceof Switch)) {
                 int all = p[4];
-                if (all <= 0 && p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] == 0) return true;
+                int[] own = ownPaddings.get(id);
+                if (all <= 0 && p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] == 0) {
+                    // None given (any more): what its widget had, the room of a field or a button.
+                    if (own != null) view.setPadding(own[0], own[1], own[2], own[3]);
+                    return true;
+                }
+                if (own == null) ownPaddings.put(id, new int[] {view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), view.getPaddingBottom()});
                 int[] side = new int[4];
                 for (int i = 0; i < 4; i++) side[i] = Math.round((p[i] != 0 ? p[i] : all) * d);
                 view.setPadding(side[3], side[0], side[1], side[2]);
@@ -252,8 +279,9 @@ final class UiStyle {
                     panel.animate().translationY(0).setDuration(300).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
                 }
             } else {
+                float opacity = view.getAlpha();   // Style.opacity
                 view.setAlpha(0);
-                view.animate().alpha(1).setDuration(200).start();
+                view.animate().alpha(opacity).setDuration(200).start();
             }
         }
         appearing.clear();

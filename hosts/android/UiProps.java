@@ -28,7 +28,8 @@ final class UiProps {
     // Pull to refresh per scroll: its indicator, over the top of the content.
     final HashMap<Integer, ProgressBar> refreshers = new HashMap<>();
     final HashMap<Integer, UiPanTracker> pans = new HashMap<>();
-    // A slider's range: SeekBar counts from 0, so its progress is the value minus the minimum.
+    // A slider's minimum, maximum and value: SeekBar counts from 0, so its progress is the value
+    // minus the minimum, and it cuts a value over a maximum that has not grown yet.
     final HashMap<Integer, int[]> sliderRanges = new HashMap<>();
     // Each node's transforms (translate x, y in points, scale in percent, rotate in degrees)
     // and transition (ms, Easing).
@@ -69,14 +70,14 @@ final class UiProps {
         paints.remove(id); borders.remove(id); fonts.remove(id); italics.remove(id); fontFiles.remove(id); blurs.remove(id); gradients.remove(id); backgrounds.remove(id);
         refreshers.remove(id);
         shownScreens.remove(id); sliderRanges.remove(id); transforms.remove(id); motions.remove(id); pans.remove(id);
-        animated.remove(id); stopFade(id);
+        animated.remove(id); stopFade(id); touches.remove(id); loads.remove(id);
     }
     // Every node's state, when a new build of the app's code starts.
     void clear() {
         paints.clear(); borders.clear(); fonts.clear(); italics.clear(); fontFiles.clear(); blurs.clear(); gradients.clear(); backgrounds.clear();
         pans.clear(); sliderRanges.clear(); transforms.clear();
         motions.clear(); refreshers.clear(); activeScreens.clear(); leaving.clear();
-        animated.clear();
+        animated.clear(); touches.clear(); loads.clear();
         for (android.animation.ValueAnimator fade : fades.values()) fade.cancel();
         fades.clear();
     }
@@ -85,11 +86,22 @@ final class UiProps {
         for (android.view.ViewParent p = view.getParent(); p instanceof View; p = p.getParent()) if (leaving.contains(p)) return true;
         return false;
     }
+    // A view has one touch listener: a scroll's pull to refresh or a modal's backdrop hears
+    // the touch first, then the pan.
+    private final HashMap<Integer, View.OnTouchListener> touches = new HashMap<>();
+    void listenTouch(int id, View view, View.OnTouchListener listener) { touches.put(id, listener); applyTouch(id, view); }
+    private void applyTouch(int id, View view) {
+        View.OnTouchListener own = touches.get(id);
+        UiPanTracker pan = pans.get(id);
+        if (pan == null) { view.setOnTouchListener(own); return; }
+        view.setOnTouchListener((v, e) -> {
+            if (own != null) own.onTouch(v, e);
+            return pan.touch(v, e);
+        });
+    }
     private void listenPan(int id, View view, boolean on) {
-        if (!on) { pans.remove(id); view.setOnTouchListener(null); return; }
-        UiPanTracker tracker = new UiPanTracker(activity, id);
-        pans.put(id, tracker);
-        view.setOnTouchListener(tracker::touch);
+        if (on) pans.put(id, new UiPanTracker(activity, id)); else pans.remove(id);
+        applyTouch(id, view);
     }
     // The node's easing (prop 40), for its transition and its layout animation.
     int easingOf(int id) { int[] motion = motions.get(id); return motion == null ? 0 : motion[1]; }
@@ -131,10 +143,13 @@ final class UiProps {
         if (fade != null) fade.cancel();
     }
     private boolean hasGradient(int id) { int[] g = gradients.get(id); return g != null && g[0] != 0; }
-    // The node's background color as Android's ARGB, or the material of its blur without one.
+    // What a modal with no background of its own puts over the app.
+    static final int kDim = 0x66000000;
+    // The node's background color as Android's ARGB, or without one the material of its blur
+    // or a modal's dim.
     private int flatOf(int id) {
         int color = backgrounds.getOrDefault(id, 0);
-        return color == 0 ? (blurs.contains(id) ? material() : 0) : argb(color);
+        return color != 0 ? argb(color) : blurs.contains(id) ? material() : activity.tree.modalIds.contains(id) ? kDim : 0;
     }
     // An RGBA color from the core as Android's ARGB.
     static int argb(int rgba) {
@@ -151,12 +166,14 @@ final class UiProps {
     }
     private GradientDrawable newPaint(int id, View view) {
         GradientDrawable paint = new GradientDrawable();
-        paint.setColor(0);
+        paint.setColor(activity.tree.modalIds.contains(id) ? kDim : 0);
         paints.put(id, paint);
         // setBackground resets the padding to the drawable's: keep the view's.
         int l = view.getPaddingLeft(), t = view.getPaddingTop(), r = view.getPaddingRight(), b = view.getPaddingBottom();
         view.setBackground(paint);
         view.setPadding(l, t, r, b);
+        // Style.clip with no background had the view's box as its outline.
+        view.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
         view.setClipToOutline(true);
         return paint;
     }
@@ -189,8 +206,7 @@ final class UiProps {
             if (!(entry.getValue() instanceof TextView)) continue;
             TextView text = (TextView)entry.getValue();
             if (fonts.containsKey(entry.getKey())) applyFont(entry.getKey(), text);
-            else text.setTextSize(TypedValue.COMPLEX_UNIT_PX, text.getTextSize() * ratio);
-            activity.style.rescale(entry.getKey(), text);
+            else { text.setTextSize(TypedValue.COMPLEX_UNIT_PX, text.getTextSize() * ratio); activity.style.rescale(entry.getKey(), text); }
         }
     }
     // Style.italic: the face slanted.
@@ -198,18 +214,24 @@ final class UiProps {
         if (on) italics.add(id); else italics.remove(id);
         applyFont(id, view);
     }
-    // Font sizes are in SP: the system's text size applies.
+    // Font sizes are in SP: the system's text size applies. A button's own size and face are its
+    // theme's.
     private void applyFont(int id, View view) {
         if (!(view instanceof TextView)) return;
         int[] font = fonts.getOrDefault(id, new int[] {0, 0});
         TextView text = (TextView)view;
-        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, font[0] > 0 ? font[0] : 18);
+        Button plain = text instanceof Button ? new Button(activity) : null;
+        if (font[0] <= 0 && plain != null) text.setTextSize(TypedValue.COMPLEX_UNIT_PX, plain.getTextSize());
+        else text.setTextSize(TypedValue.COMPLEX_UNIT_SP, font[0] > 0 ? font[0] : 18);
         String file = fontFiles.get(id);
         Typeface custom = file != null ? typeface(file) : null;
         boolean italic = italics.contains(id);
         if (custom != null) text.setTypeface(italic ? Typeface.create(custom, Typeface.ITALIC) : custom);
-        else if (Build.VERSION.SDK_INT >= 28) text.setTypeface(Typeface.create(Typeface.DEFAULT, font[1] > 0 ? font[1] : 400, italic));
+        else if (plain != null && font[1] <= 0 && !italic) text.setTypeface(plain.getTypeface());
+        else if (Build.VERSION.SDK_INT >= 28) text.setTypeface(Typeface.create(Typeface.DEFAULT, font[1] > 0 ? font[1] : text instanceof Button ? 500 : 400, italic));
         else text.setTypeface(Typeface.defaultFromStyle(italic ? Typeface.ITALIC : Typeface.NORMAL));
+        // The line height was set as what the old font lacked to reach it.
+        activity.style.rescale(id, text);
     }
 
     // An int prop: the code in kind, the value in before.
@@ -218,12 +240,9 @@ final class UiProps {
         if (code >= 32 && code <= 34 && view instanceof android.widget.SeekBar) {
             android.widget.SeekBar slider = (android.widget.SeekBar)view;
             int[] range = sliderRanges.get(id);
-            int shown = slider.getProgress() + range[0];
-            if (code == 33) range[0] = value;
-            else if (code == 34) range[1] = value;
-            else shown = value;
+            range[code == 33 ? 0 : code == 34 ? 1 : 2] = value;
             slider.setMax(Math.max(0, range[1] - range[0]));
-            slider.setProgress(shown - range[0]);
+            slider.setProgress(range[2] - range[0]);
             return;
         }
         if (code == 41) { listenPan(id, view, value != 0); return; }
@@ -333,6 +352,7 @@ final class UiProps {
         else if (code == 46) view.setElevation(value * d);
         else if (code == 47 && view instanceof ImageView)
             ((ImageView)view).setScaleType(value != 0 ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+        else if ((code == 92 || code == 93) && view instanceof ImageView) activity.style.imageColor(id, (ImageView)view, code, value);
         else if (code == 48 && view instanceof ImageView) {
             if (value != 0) pixelated.add(view); else pixelated.remove(view);
             filterImage((ImageView)view);
@@ -368,7 +388,7 @@ final class UiProps {
             refreshers.put(id, indicator);
             final float[] start = {0};
             final boolean[] armed = {false};
-            scroll.setOnTouchListener((v, event) -> {
+            listenTouch(id, scroll, (v, event) -> {
                 int action = event.getActionMasked();
                 if (action == android.view.MotionEvent.ACTION_DOWN) {
                     start[0] = event.getY();
@@ -413,20 +433,24 @@ final class UiProps {
         android.graphics.drawable.Drawable drawable = view.getDrawable();
         if (drawable != null) { drawable.setFilterBitmap(!pixelated.contains(view)); view.invalidate(); }
     }
-    private void showImage(int id, ImageView view, Bitmap bitmap) {
-        if (activity.nodes.get(id) != view) return;
+    // The latest load of each image: an older one that ends later is not shown.
+    private final HashMap<Integer, Object> loads = new HashMap<>();
+    private void showImage(int id, ImageView view, Object load, Bitmap bitmap) {
+        if (activity.nodes.get(id) != view || loads.get(id) != load) return;
         view.setImageBitmap(bitmap);
         filterImage(view);
         activity.style.imageLoaded(id, bitmap != null);
     }
     void loadImage(int id, ImageView view, String source) {
         view.setImageDrawable(null);
+        final Object load = new Object();
+        loads.put(id, load);
         if (source.isEmpty()) return;
         if (source.startsWith("/") || source.startsWith("file://")) {
             String path = source.startsWith("file://") ? source.substring(7) : source;
             new Thread(() -> {
                 Bitmap bitmap = BitmapFactory.decodeFile(path);
-                activity.runOnUiThread(() -> showImage(id, view, bitmap));
+                activity.runOnUiThread(() -> showImage(id, view, load, bitmap));
             }).start();
             return;
         }
@@ -434,10 +458,10 @@ final class UiProps {
             new Thread(() -> {
                 try (java.io.InputStream in = new java.net.URL(source).openStream()) {
                     Bitmap bitmap = BitmapFactory.decodeStream(in);
-                    activity.runOnUiThread(() -> showImage(id, view, bitmap));
+                    activity.runOnUiThread(() -> showImage(id, view, load, bitmap));
                 } catch (Exception error) {
                     // A failed load leaves the view empty.
-                    activity.runOnUiThread(() -> showImage(id, view, null));
+                    activity.runOnUiThread(() -> showImage(id, view, load, null));
                 }
             }).start();
             return;
@@ -450,6 +474,6 @@ final class UiProps {
         view.setImageBitmap(bitmap);
         filterImage(view);
         boolean loaded = bitmap != null;
-        view.post(() -> { if (activity.nodes.get(id) == view) activity.style.imageLoaded(id, loaded); });
+        view.post(() -> { if (activity.nodes.get(id) == view && loads.get(id) == load) activity.style.imageLoaded(id, loaded); });
     }
 }

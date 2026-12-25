@@ -61,13 +61,15 @@ path = BUILD / "model.ll"
 path.write_text(ir)
 sdk = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk"))
 ndk = Path(os.environ.get("ANDROID_NDK_HOME", sdk / "ndk/28.2.13676358"))
-clang = ndk / "toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android24-clang"
+clang = ndk / "toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android24-clang++"
 run([os.environ.get("CLANG", "clang"), "--target=aarch64-linux-android24", "-O2", "-c", path,
      "-o", BUILD / "model.o"])
-run([clang, BUILD / "model.o", HERE / "tests/heap.c", "-o", BUILD / "model"])
+# The runtime catches exceptions (error boundaries): the C++ runtime goes in the binary.
+run([clang, BUILD / "model.o", "-x", "c", HERE / "tests/heap.c", "-x", "none", "-static-libstdc++", "-o", BUILD / "model"])
 remote = "/data/local/tmp/eskiu-ui-model"
 run([*adb, "push", BUILD / "model", remote], stdout=subprocess.DEVNULL)
-report["runtime"] = subprocess.check_output([*adb, "shell", remote], text=True, timeout=60)
+# The storage tests write in the working directory.
+report["runtime"] = subprocess.check_output([*adb, "shell", "cd /data/local/tmp && ./eskiu-ui-model"], text=True, timeout=60)
 assert "PASS leak gates" in report["runtime"]
 # Capture after the runtime gate, once the app's launch animation has settled.
 with (shots / "todo-android.png").open("wb") as shot:

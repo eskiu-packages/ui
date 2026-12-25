@@ -24,6 +24,11 @@ final class UiTree {
     // Scroll views whose offset the core wants (virtual lists), and the viewport last reported.
     final HashMap<Integer, Integer> scrollViewports = new HashMap<>();
 
+    // Whether a view's events still go to the app: a screen that slides out stays on the
+    // window for a moment after its nodes are gone, and an id can belong to a new node.
+    private boolean live(int id, View view) { return activity.active && activity.nodes.get(id) == view && activity.generations.containsKey(id); }
+    private void press(int id, View view) { if (live(id, view)) activity.nativeEvent(id, activity.generations.get(id)); }
+
     void apply(int op, int id, int generation, int parent, int before, int kind, String text) {
         UiActivity a = activity;
         HashMap<Integer, View> nodes = a.nodes;
@@ -33,7 +38,7 @@ final class UiTree {
             if (kind == 4) {
                 Button button = new Button(a);
                 button.setAllCaps(false);
-                button.setOnClickListener(v -> a.nativeEvent(id, generations.get(id)));
+                button.setOnClickListener(v -> press(id, v));
                 view = button;
             } else if (kind == 3) {
                 TextView label = new TextView(a); label.setTextSize(18); view = label;
@@ -47,25 +52,28 @@ final class UiTree {
                     @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                     @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
                     @Override public void afterTextChanged(Editable text) {
-                        if (!a.applying && a.active) a.nativeText(id, generations.get(id), text.toString());
+                        if (!a.applying && live(id, field)) a.nativeText(id, generations.get(id), text.toString());
                     }
                 });
                 field.setOnFocusChangeListener((v, focused) -> {
-                    if (a.active && generations.containsKey(id)) a.nativeFocus(id, generations.get(id), focused ? 1 : 0);
+                    if (live(id, v)) a.nativeFocus(id, generations.get(id), focused ? 1 : 0);
                 });
                 view = field;
             } else if (kind == 8) {
                 UiYogaGroup pressable = new UiYogaGroup(a);
                 pressable.setClickable(true);
                 pressable.setFocusable(true);
-                pressable.setOnClickListener(v -> a.nativeEvent(id, generations.get(id)));
+                pressable.setOnClickListener(v -> press(id, v));
                 view = pressable;
             } else if (kind == 15) {
                 android.widget.SeekBar slider = new android.widget.SeekBar(a);
-                a.props.sliderRanges.put(id, new int[] {0, 100});
+                a.props.sliderRanges.put(id, new int[] {0, 100, 0});
                 slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
                     @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean user) {
-                        if (user && a.active && generations.containsKey(id)) a.nativeValue(id, generations.get(id), progress + a.props.sliderRanges.get(id)[0]);
+                        if (!user || !live(id, b)) return;
+                        int[] range = a.props.sliderRanges.get(id);
+                        range[2] = progress + range[0];
+                        a.nativeValue(id, generations.get(id), range[2]);
                     }
                     @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
                     @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
@@ -74,7 +82,7 @@ final class UiTree {
             } else if (kind == 9) {
                 Switch toggle = new Switch(a);
                 toggle.setOnCheckedChangeListener((b, on) -> {
-                    if (!a.applying && a.active) a.nativeToggle(id, generations.get(id), on ? 1 : 0);
+                    if (!a.applying && live(id, b)) a.nativeToggle(id, generations.get(id), on ? 1 : 0);
                 });
                 view = toggle;
             } else if (kind == 10) {
@@ -86,10 +94,10 @@ final class UiTree {
                 view.setVisibility(View.GONE);
             } else if (kind == 12) {
                 UiYogaGroup modal = new UiYogaGroup(a);
-                modal.setBackgroundColor(0x66000000);
+                modal.setBackgroundColor(UiProps.kDim);
                 modal.setClickable(true);
                 // A tap on the backdrop (outside every child) asks it to close.
-                modal.setOnTouchListener((v, e) -> {
+                a.props.listenTouch(id, modal, (v, e) -> {
                     if (e.getActionMasked() != android.view.MotionEvent.ACTION_UP || !a.active) return false;
                     ViewGroup group = (ViewGroup)v;
                     for (int i = 0; i < group.getChildCount(); i++) {
@@ -97,7 +105,7 @@ final class UiTree {
                         if (e.getX() >= child.getLeft() && e.getX() < child.getRight() && e.getY() >= child.getTop() &&
                             e.getY() < child.getBottom()) return false;
                     }
-                    if (generations.containsKey(id)) a.nativeEvent(id, generations.get(id));
+                    press(id, v);
                     return false;
                 });
                 modalIds.add(id);
@@ -220,7 +228,7 @@ final class UiTree {
     private void reportScroll(int id, ScrollView view) {
         // What is inside moved in the window: listened nodes report their new positions.
         if (activity.active) activity.nativeScrolled();
-        if (!activity.active || !scrollViewports.containsKey(id)) return;
+        if (!live(id, view) || !scrollViewports.containsKey(id)) return;
         float d = activity.density();
         int viewport = Math.round(view.getHeight() / d);
         scrollViewports.put(id, viewport);

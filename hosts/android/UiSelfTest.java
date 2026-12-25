@@ -81,10 +81,80 @@ final class UiSelfTest {
                     UiActivity.require(Math.abs(box.getTranslationX() - 10 * activity.density()) < 0.5f, "the move went on");
                     content.removeView(box);
                     props.forget(id);
-                    runTodoTest();
+                    runDefaultsTest();
                 }, 600);
             }, 100);
         });
+    }
+
+    private View make(int id, int kind) {
+        activity.tree.apply(1, id, 1, 0, 0, kind, null);
+        return activity.nodes.get(id);
+    }
+    private void set(int id, int code, int value) { activity.tree.apply(2, id, 1, 0, value, code, null); }
+    private void drop(int id) { activity.tree.apply(6, id, 1, 0, 0, 0, null); }
+
+    // A prop that goes away gives back what the widget had, whatever the order the props come
+    // in; an older image does not replace a newer one; a screen sliding out takes no taps.
+    private void runDefaultsTest() {
+        final float d = activity.density();
+        TextView label = (TextView)make(9001, 3);
+        set(9001, 2, 20);
+        UiActivity.require(label.getPaddingLeft() == Math.round(20 * d), "padding");
+        set(9001, 2, 0);
+        UiActivity.require(label.getPaddingLeft() == 0, "padding goes away");
+        Button button = (Button)make(9002, 4);
+        float size = button.getTextSize();
+        set(9002, 11, 700);
+        UiActivity.require(button.getTextSize() == size, "a button's weight keeps its size");
+        set(9002, 10, 30); set(9002, 10, 0);
+        UiActivity.require(button.getTextSize() == size, "a button's own size again");
+        View box = make(9003, 0);
+        set(9003, 88, 1); set(9003, 14, 12);
+        box.layout(0, 0, 100, 100);
+        android.graphics.Outline outline = new android.graphics.Outline();
+        box.getBackground().setBounds(0, 0, 100, 100);
+        box.getOutlineProvider().getOutline(box, outline);
+        UiActivity.require(Math.abs(outline.getRadius() - 12 * d) < 0.5f, "a radius after a clip");
+        View modal = make(9004, 12);
+        set(9004, 8, 0xff0000ff); set(9004, 8, 0);
+        UiActivity.require(((GradientDrawable)modal.getBackground()).getColor().getDefaultColor() == UiProps.kDim, "a modal's dim again");
+        android.widget.SeekBar slider = (android.widget.SeekBar)make(9005, 15);
+        set(9005, 33, 0); set(9005, 34, 0); set(9005, 32, 50); set(9005, 34, 100);
+        UiActivity.require(slider.getProgress() == 50, "a slider's value over its old maximum");
+        TextView line = (TextView)make(9006, 3);
+        set(9006, 85, 40);
+        int height = line.getLineHeight();
+        set(9006, 10, 30);
+        UiActivity.require(Math.abs(line.getLineHeight() - height) <= 1, "line height with another font size");
+        final ImageView image = (ImageView)make(9007, 7);
+        activity.props.loadImage(9007, image, picture("big.png", 3000));
+        activity.props.loadImage(9007, image, picture("small.png", 3));
+        // Two screens, a button in the top one, which goes as a pop takes it.
+        make(9010, 1); make(9011, 14); make(9012, 14);
+        final View back = make(9013, 4);
+        activity.tree.apply(4, 9010, 1, 0, 0, 0, null);
+        activity.tree.apply(4, 9011, 1, 9010, 0, 0, null);
+        activity.tree.apply(4, 9012, 1, 9010, 0, 0, null);
+        activity.tree.apply(4, 9013, 1, 9012, 0, 0, null);
+        set(9011, 23, 1); set(9012, 23, 1);
+        activity.root.postDelayed(() -> {
+            drop(9012); drop(9013);
+            activity.root.postDelayed(() -> { UiActivity.require(back.isAttachedToWindow(), "the screen slides"); back.performClick(); }, 100);
+        }, 500);
+        activity.root.postDelayed(() -> {
+            UiActivity.require(image.getDrawable() != null && image.getDrawable().getIntrinsicWidth() == 3, "the newer image stays");
+            for (int id : new int[] {9001, 9002, 9003, 9004, 9005, 9006, 9007, 9011, 9010}) drop(id);
+            runTodoTest();
+        }, 2500);
+    }
+    private String picture(String name, int side) {
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
+        bitmap.setDensity(activity.getResources().getDisplayMetrics().densityDpi);
+        File file = new File(activity.getFilesDir(), name);
+        try (FileOutputStream out = new FileOutputStream(file)) { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out); }
+        catch (Exception error) { throw new RuntimeException(error); }
+        return file.getPath();
     }
 
     // The color the view draws in the middle of row y at that height (40 pixels wide).
