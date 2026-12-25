@@ -9,7 +9,7 @@
 // failed (0).
 import {aria, setRole, menuItemRole, disabledAbove, applyDisabled, setMultiline, focusTrap, INPUT_MODES, ENTER_HINTS, CAPITALIZE, AUTOFILL,
   TEXT_ALIGN, applyPadding, maxLines, watchImage} from './access.mjs';
-import {styleProp, accent, layoutMotion, appear} from './style.mjs';
+import {styleProp, accent, clips, dropImageColor, layoutMotion, appear} from './style.mjs';
 export {applyLocale} from './access.mjs';
 import {createUpdates} from './updates.mjs';
 
@@ -84,7 +84,7 @@ const JUSTIFY = {1: 'flex-start', 2: 'center', 3: 'flex-end', 4: 'space-between'
 // The ring turns inside the node, so the node keeps its box for layout.
 // Every node is a containing block for its absolute children, as in Yoga; the classes after
 // this rule (a modal's fixed layer) take precedence.
-const SPINNER_CSS = '[data-ui-id] { position: relative; }' +
+const SPINNER_CSS = '[data-ui-id] { position: relative; } textarea[data-ui-id] { font: inherit; }' +
   '@keyframes ui-spin { to { transform: rotate(360deg); } }' +
   '.ui-spinner { position: relative; width: 20px; height: 20px; }' +
   '.ui-spinner::after { content: ""; position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%;' +
@@ -130,6 +130,8 @@ export function createHost(root, dispatch, views = {}) {
   const nodes = new Map();
   // The prerendered elements by node id while the first commit adopts them.
   let adopting = null;
+  // The input the app focused in this commit (prop 3).
+  let wantsFocus = 0;
   // A native view's instance by node id.
   const natives = new Map();
   // The nodes whose frame the app listens to (ui_on_layout), with the frame last reported.
@@ -138,7 +140,11 @@ export function createHost(root, dispatch, views = {}) {
   // not move stays a click; the click after a drag is swallowed. Vertical touch drags scroll
   // the page (touch-action: pan-y).
   function pan(node, on) {
-    if (!on || node.uiPan) { if (!on) node.uiPan = null; return; }
+    node.style.touchAction = on ? 'pan-y' : '';
+    // The listeners stay, and do nothing while it is off.
+    const listens = node.uiPan !== undefined;
+    node.uiPan = on;
+    if (!on || listens) return;
     let start = null, began = false, samples = [];
     const send = (phase, e) => {
       const dx = Math.round(e.clientX - start.x), dy = Math.round(e.clientY - start.y);
@@ -150,8 +156,6 @@ export function createHost(root, dispatch, views = {}) {
       }
       dispatch(...ids(node), 17, null, phase, dx, dy, vx, vy);
     };
-    node.uiPan = true;
-    node.style.touchAction = 'pan-y';
     node.addEventListener('pointerdown', e => {
       if (!node.uiPan || e.button > 0) return;
       start = {x: e.clientX, y: e.clientY}; began = false; samples = [[e.timeStamp, e.clientX, e.clientY]];
@@ -364,7 +368,7 @@ export function createHost(root, dispatch, views = {}) {
     if (m.kind === 9) { node.type = 'checkbox'; node.setAttribute('role', 'switch'); }
     if (m.kind === 10) { node.className = 'ui-spinner'; node.setAttribute('role', 'progressbar'); }
     if (m.kind === 11) node.style.display = 'none';
-    if (m.kind === 13) node.style.overflow = 'hidden';
+    if (m.kind === 13) clips(node, 'native', 1);
     if (m.kind === 12) { node.className = 'ui-modal'; node.setAttribute('role', 'dialog'); node.setAttribute('aria-modal', 'true'); modals.push(node); }
     // The role the kind gives, for when Style.role goes back to RoleNone.
     node.uiRole = node.getAttribute?.('role') ?? null;
@@ -396,15 +400,19 @@ export function createHost(root, dispatch, views = {}) {
       case 80: s.marginLeft = px(value); break;
       case 81: s.textAlign = TEXT_ALIGN[value] ?? ''; break;
       case 82: maxLines(node, value); break;
-      case 83: s.flexShrink = String(value); break;
+      case 83: node.uiShrink = value; applyShrink(node); break;
       case 84: node.uiListens = value !== 0; break;
-      case 3: if (value) node.focus(); else node.blur(); break;
+      case 3:
+        // At the end of the commit: a new input is not in the page yet.
+        if (value) wantsFocus = Number(node.dataset.uiId); else { if (wantsFocus === Number(node.dataset.uiId)) wantsFocus = 0; node.blur(); }
+        break;
       case 4: s.width = px(value); ratioAlign(s); break;
       case 5: s.height = px(value); ratioAlign(s); break;
       case 6:
         // A growing child also shrinks to its parent, so a scroll under it stays in the window.
         s.flexGrow = value ? String(value) : '';
-        if (kindOf(node) !== 6) s.flexShrink = value ? '1' : '';
+        node.uiGrow = value;
+        applyShrink(node);
         break;
       case 7: s.flexWrap = value ? 'wrap' : ''; break;
       case 8:
@@ -452,7 +460,17 @@ export function createHost(root, dispatch, views = {}) {
       case 65: node.uiSecure = value !== 0; if (node.tagName === 'INPUT') node.type = value ? 'password' : 'text'; break;
       case 66: aria(node, 'inputmode', INPUT_MODES[value] ?? null); break;
       case 67: aria(node, 'enterkeyhint', ENTER_HINTS[value] ?? null); break;
-      case 68: setMultiline(node, value !== 0, nodes); break;
+      case 68: {
+        const next = setMultiline(node, value !== 0, nodes);
+        if (next === node) break;
+        // The listeners of the element it replaces, on the new one.
+        const {uiPan, uiLong, uiHover} = node;
+        for (const key of ['uiPan', 'uiLong', 'uiHover']) delete next[key];
+        if (uiPan) pan(next, true);
+        if (uiLong) longPress(next, true);
+        if (uiHover) hover(next, true);
+        break;
+      }
       case 69: aria(node, 'autocapitalize', CAPITALIZE[value] ?? null); break;
       case 70: aria(node, 'autocorrect', value ? null : 'off'); node.spellcheck = value !== 0; break;
       case 71: aria(node, 'autocomplete', AUTOFILL[value] ?? null); break;
@@ -462,7 +480,7 @@ export function createHost(root, dispatch, views = {}) {
       case 11: s.fontWeight = value ? String(value) : ''; break;
       case 12: s.borderWidth = px(value); s.borderStyle = value ? 'solid' : ''; break;
       case 13: s.borderColor = cssColor(value); break;
-      case 14: s.borderRadius = px(value); if (kindOf(node) !== 6) s.overflow = value ? 'hidden' : ''; break;
+      case 14: s.borderRadius = px(value); clips(node, 'radius', value); break;
       case 15: s.opacity = value === 100 ? '' : String(value / 100); break;
       case 16: s.alignItems = ALIGN[value] ?? ''; break;
       case 17: s.justifyContent = JUSTIFY[value] ?? ''; break;
@@ -512,6 +530,10 @@ export function createHost(root, dispatch, views = {}) {
       default: throw new Error(`unknown prop ${code}`);
     }
   }
+  // Style.shrink, or what a growing child and a scroll have; other items do not shrink.
+  function applyShrink(node) {
+    node.style.flexShrink = String(node.uiShrink || (node.uiGrow > 0 || kindOf(node) === 6 ? 1 : 0));
+  }
   // An aspect ratio gives one side from the other. With one side set, the parent must not
   // stretch the other (Yoga lets the ratio win); with neither, the stretched side is the one
   // given and CSS works the other out.
@@ -522,7 +544,6 @@ export function createHost(root, dispatch, views = {}) {
     if (!node.uiRefresh) {
       const spinner = document.createElement('div');
       spinner.className = 'ui-spinner ui-refresh';
-      node.style.position = 'relative';
       node.insertBefore(spinner, node.firstChild);
       node.uiRefresh = spinner;
       let pulled = 0, touchY = null;
@@ -717,6 +738,7 @@ export function createHost(root, dispatch, views = {}) {
           if (parent !== root && disabledAbove(parent, root)) applyDisabled(node, root);
         } else if (m.op === 6) {
           natives.get(m.id)?.dispose?.(); natives.delete(m.id); layouts.delete(m.id);
+          dropImageColor(node);
           node.remove(); nodes.delete(m.id);
           if (modals.includes(node)) modals.splice(modals.indexOf(node), 1);
         }
@@ -733,6 +755,7 @@ export function createHost(root, dispatch, views = {}) {
       motion.play();
       for (const modal of modals) if (modal.isConnected) appear(modal);
       if ((modals.length || trap.active) && typeof document.body !== 'undefined') trap.update(modals);
+      if (wantsFocus) { nodes.get(wantsFocus)?.focus(); wantsFocus = 0; }
       if (layouts.size) reportLayouts();
       if (!splashHeld) hideSplash();
     }

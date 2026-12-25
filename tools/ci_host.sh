@@ -52,6 +52,8 @@ if [ "$HOST" = web ]; then
     (cd tests/checks && ../../build/ui test web && ../../build/ui test web --locale ar tests/rtl)
     echo "checks: $(( $(date +%s) - started )) s"
     python3 tools/budgets.py model
+    # Props that go away, in the renderer alone.
+    python3 tests/web/renderer.py
     # The prerendered first frame: content before the module, the elements adopted.
     python3 tests/web/prerender.py --measure 3
     # Asset updates: a bundle published, downloaded, used at the next load; bad ones refused.

@@ -3,6 +3,8 @@
 // options (props 65 to 71), an open modal taking the keyboard, and the page's language and
 // direction (applyLocale, which renderer.mjs exports too).
 
+import {clips} from './style.mjs';
+
 const ROLES = {1: 'button', 2: 'link', 3: 'heading', 4: 'img', 5: 'checkbox', 6: 'radio', 7: 'radiogroup', 8: 'switch',
   9: 'tab', 10: 'tablist', 11: 'slider', 12: 'progressbar', 13: 'menu', 14: 'menuitem', 15: 'list', 16: 'listitem',
   17: 'alert', 18: 'search'};
@@ -63,13 +65,15 @@ export function setMultiline(node, multiline, nodes) {
   for (const {name, value} of [...node.attributes]) if (name !== 'type') next.setAttribute(name, value);
   for (const key of Object.keys(node)) if (key.startsWith('ui')) next[key] = node[key];
   next.value = node.value;
-  // A textarea takes the page's font (the browser's is monospace) and, unless the app gives
+  // A textarea takes the page's font (the browser's is monospace: the renderer's style) and, unless the app gives
   // it a height, room for three lines.
   if (multiline) {
-    Object.assign(next.style, {resize: 'none', fieldSizing: 'content', font: 'inherit'});
+    Object.assign(next.style, {resize: 'none', fieldSizing: 'content'});
     if (!next.style.height) next.style.minHeight = '3lh';
+  } else {
+    next.type = node.uiSecure ? 'password' : 'text';
+    if (next.style.minHeight === '3lh') next.style.minHeight = '0';
   }
-  else next.type = node.uiSecure ? 'password' : 'text';
   node.replaceWith(next);
   nodes.set(Number(node.dataset.uiId), next);
   return next;
@@ -126,9 +130,9 @@ export function applyPadding(node, code, value) {
 export function maxLines(node, lines) {
   const s = node.style;
   if (lines > 0) {
-    s.display = '-webkit-box'; s.webkitBoxOrient = 'vertical'; s.webkitLineClamp = String(lines); s.overflow = 'hidden';
+    s.display = '-webkit-box'; s.webkitBoxOrient = 'vertical'; s.webkitLineClamp = String(lines); clips(node, 'lines', 1);
   } else if (s.webkitLineClamp) {
-    s.display = ''; s.webkitBoxOrient = ''; s.webkitLineClamp = ''; s.overflow = '';
+    s.display = ''; s.webkitBoxOrient = ''; s.webkitLineClamp = ''; clips(node, 'lines', 0);
   }
 }
 

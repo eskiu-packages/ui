@@ -4,6 +4,7 @@ import {performance} from 'node:perf_hooks';
 import {writeFileSync} from 'node:fs';
 import createApp from '../build/web/app.mjs';
 import {createHost, uiDispatch} from '../hosts/web/renderer.mjs';
+import {imageMatrix} from '../hosts/web/style.mjs';
 import {createFrameScheduler} from '../hosts/web/scheduler.mjs';
 
 function fakeFrames(tick) {
@@ -47,6 +48,14 @@ class Element {
     const match = selector.split(',').some(one => one.trim().startsWith(this.tagName + '['));
     return match ? this : this.parentNode?.closest(selector);
   }
+}
+// An image's hue and saturation: grays stay, no saturation is gray, a full turn is none.
+{
+  const over = (m, c) => [0, 3, 6].map(row => m[row] * c[0] + m[row + 1] * c[1] + m[row + 2] * c[2]);
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.01);
+  assert(near(over(imageMatrix(75, 180), [90, 90, 90]), [90, 90, 90]));
+  assert(near(over(imageMatrix(0, 0), [100, 100, 0]), [92.8, 92.8, 92.8]));
+  assert(near(imageMatrix(360, 100), [1, 0, 0, 0, 1, 0, 0, 0, 1]) && near(imageMatrix(-240, 50), imageMatrix(120, 50)));
 }
 globalThis.document = {createElement: tag => new Element(tag)};
 const root = new Element('root');
