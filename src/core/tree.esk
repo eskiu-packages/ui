@@ -74,6 +74,7 @@ struct Node {
     // A virtual list (FlatList, SectionList): a scroll that mounts only the rows near its
     // viewport. on_item renders a FlatList row, on_cell a SectionList header (item -1) or row.
     bool virtual;
+    bool refreshable;   // a scroll that has had a RefreshControl since it was made (kind 6)
     int row_count;
     int row_height;
     int header_height;
@@ -442,6 +443,15 @@ struct InputExtra { fn(string)->void on_text; fn(bool)->void on_focus; bool has_
     string placeholder; int focused;
     bool secure; int keyboard; int return_key; bool multiline; int capitalize; bool autocorrect; int autofill; }
 
+// Whether the element being made is the same thing as `old`, of its kind: a list and a plain
+// scroll are not, nor native views of two types, nor a scroll that lost its RefreshControl
+// (the platform's is part of the view). Another one takes the place of `old`, new.
+bool _ui_same_element(*Node old, bool refresh) {
+    if (old.kind == 6) { return old.virtual == (ui.next_list != null) && (refresh || !old.refreshable); }
+    if (old.kind == 13) { return old.source != null && ui.next_view_type != null && strcmp(old.source, ui.next_view_type) == 0; }
+    return true;
+}
+
 // The element call every component ends in: finds or creates the child of `kind` for this
 // position in the running block, sends what changed of its style and text, keeps its
 // handler and runs `block` for its children. Packages call it through the elements, not
@@ -537,7 +547,8 @@ struct InputExtra { fn(string)->void on_text; fn(bool)->void on_focus; bool has_
             }
         }
     }
-    if (candidate != null && !candidate.seen && candidate.kind == kind) { node = candidate; }
+    if (candidate != null && !candidate.seen && candidate.kind == kind
+        && _ui_same_element(candidate, refresh)) { node = candidate; }
     bool fresh = node == null;
     if (fresh) {
         node = alloc<Node>(1);
@@ -785,10 +796,12 @@ struct InputExtra { fn(string)->void on_text; fn(bool)->void on_focus; bool has_
         ui_prop(node, fresh, 34, slider.max, kUnset);
         ui_prop(node, fresh, 32, slider.value, kUnset);
     }
-    if (kind == 6 && (refresh || node.props[22] != 0)) {
-        // A new scroll with a RefreshControl always sends it (the host attaches the control);
-        // a scroll that loses its RefreshControl is sent "not refreshing".
-        ui_prop(node, fresh, 22, refresh && refreshing ? 1 : 0, refresh && fresh ? -1 : 0);
+    if (kind == 6 && refresh) {
+        // The first one is always sent, refreshing or not: the host attaches the control.
+        int state = refreshing ? 1 : 0;
+        if (node.refreshable) { ui_prop(node, fresh, 22, state, 0); }
+        else { node.props[22] = state; _ui_emit_prop(node, 22, state); }
+        node.refreshable = true;
     }
     if (kind == 11) {
         ui_prop(node, fresh, 20, ui.next_bar_style, -1);

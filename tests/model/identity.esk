@@ -207,3 +207,65 @@ void conditional_siblings() {
     check(ui.root.children.data[0] == row, "and when the text goes away");
     ui_shutdown(); balanced("conditional siblings leak");
 }
+
+*Signal<int> shape;
+
+int props_sent(int op, int kind, int value) {
+    int n = 0;
+    for (i in 0..mutation_count) {
+        if (mutation_ops[i] == op && mutation_kinds[i] == kind && mutation_befores[i] == value) { n++; }
+    }
+    return n;
+}
+
+// A list, a plain scroll, a scroll with a RefreshControl and native views of two types are
+// different things: one does not take over the node (and the callbacks) of another.
+void other_shapes() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui_mount() {
+        shape = use_signal<int>(0);
+        int now = shape.get();
+        if (now == 0) { FlatList(Style{height: 200}, 50, 40, void(int i) { text_number(i + now); }); }
+        else {
+            if (now == 3) { RefreshControl(false) {} }
+            Scroll(Style{height: 200}) { text_number(now); }
+        }
+        ui_native_prop("color", "red");
+        NativeView(Style{height: 200}, now < 2 ? "Map" : "Chart", void(string name, string payload) {});
+    }
+    ui_frame();
+    *Node list = ui.root.children.data[0];
+    *Node view = ui.root.children.data[1];
+    shape.set(1); ui_frame();
+    *Node scroll = ui.root.children.data[0];
+    check(scroll != list && !scroll.virtual, "a scroll is not the list it replaces");
+    check(ui.root.children.data[1] == view, "a native view keeps its node");
+    shape.set(2); ui_frame();
+    check(ui.root.children.data[0] == scroll, "a scroll keeps its node");
+    check(ui.root.children.data[1] != view, "a native view of another type is a new one");
+    shape.set(3); ui_frame();
+    check(ui.root.children.data[0] == scroll && props_sent(2, 22, 0) == 1, "a RefreshControl attaches to the scroll it had");
+    shape.set(4); ui_frame();
+    check(ui.root.children.data[0] != scroll, "a scroll without its RefreshControl is a new one");
+    ui_shutdown(); balanced("other shapes leak");
+}
+
+// What was staged for an element a throw kept from being made goes, not onto the fallback's.
+void staged_before_a_throw() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui.lenient = true;
+    ui_mount() {
+        ErrorBoundary(void(UiError error) { Button("Retry", void() {}); }) {
+            ui_on_long_press(void() { observed = 9; });
+            ui_style_next(Style{width: 77});
+            throw 3;
+        }
+    }
+    ui_frame();
+    *Node button = ui.root;
+    while (button.children.size > 0) { button = button.children.data[0]; }
+    check(button.kind == 4 && !button.has_on_long_press && button.props[4] == 0, "the fallback starts clean");
+    ui_shutdown(); balanced("staged before a throw leak");
+}

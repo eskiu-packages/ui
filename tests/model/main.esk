@@ -38,7 +38,7 @@ int main() {
     branch_hooks(); printf("PASS branch hooks\n");
     identity(); printf("PASS identity\n");
     large_lists(); printf("PASS large lists\n");
-    conditional_siblings(); printf("PASS conditional siblings\n");
+    conditional_siblings(); other_shapes(); staged_before_a_throw(); printf("PASS conditional siblings\n");
     shared_subscriptions(); printf("PASS shared subscriptions\n");
     id_reuse(); printf("PASS id reuse\n");
     lenient_keys(); printf("PASS lenient keys\n");

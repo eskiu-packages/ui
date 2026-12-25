@@ -218,6 +218,12 @@ void ui_drop_staged() {
     if (ui.has_next_layout) { ui_release_frame(ui.next_layout); ui.has_next_layout = false; }
     if (ui.has_next_hover) { ui_release_bool(ui.next_hover); ui.has_next_hover = false; }
     if (ui.has_next_pan) { ui_release_pan(ui.next_pan); ui.has_next_pan = false; }
+    if (ui.has_next_long_press) { ui_release_closure(ui.next_long_press); ui.has_next_long_press = false; }
+    if (ui.has_next_submit) { ui_release_text(ui.next_submit); ui.has_next_submit = false; }
+    if (ui.has_next_image) { ui_release_bool(ui.next_image); ui.has_next_image = false; }
+    ui.has_next_style = false;
+    ui.next_presentation = 0;
+    ui.next_appear = 0;
     if (ui.has_next_boundary) {
         ui_release_closure(ui.next_content);
         ui_release_fallback(ui.next_fallback);
