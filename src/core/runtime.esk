@@ -725,6 +725,9 @@ void ui_shutdown() {
     ui.finalizers.free(); ui.events.free();
     ui.pass_unmounted.free();
     if (ui.has_on_error) { ui_release_fallback(ui.on_error); }
+    // Texts made since the last frame, and the lists that hold them.
+    _ui_free_frame_texts();
+    _ui_frame_texts.free(); _ui_frame_strings.free();
 #ifdef UI_TEST
     _ui_driver_shutdown();
     _ui_reload_shutdown();

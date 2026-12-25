@@ -358,7 +358,9 @@ void environment_apis() {
     }
     ui_frame();
     check(seen_scheme == SchemeLight && strcmp(seen_locale, "en") == 0, "light and English until the host says");
-    check(ui_platform() == PlatformDesktop && strcmp(ui_platform_name(), "desktop") == 0, "the platform");
+    // tools/check_android.py runs these tests on a device too.
+    string platform = ui_platform() == PlatformAndroid ? "android" : "desktop";
+    check((ui_platform() == PlatformDesktop || ui_platform() == PlatformAndroid) && strcmp(ui_platform_name(), platform) == 0, "the platform");
     ui_set_appearance(SchemeDark);
     ui_set_locale("es-MX", false);
     ui_set_accessibility(true, true, 130);

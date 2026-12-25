@@ -78,8 +78,8 @@ void input_options() {
     check(!ui_event_submit(notes.id, notes.generation, "x") || strcmp((string)access_submitted.data, "hunter2") == 0,
         "a field without a submit listener does not call another's");
     ui_frame();
-    ui_shutdown(); balanced("input options leak");
     String_free(&access_submitted);
+    ui_shutdown(); balanced("input options leak");
 }
 
 // The kit's words: a date and a month in Spanish, weeks from Monday; a Checkbox and a Radio
