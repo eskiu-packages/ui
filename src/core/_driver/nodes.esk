@@ -114,6 +114,8 @@ string _ui_driver_prop_name(int code) {
     if (code == 89) { return "presentation"; }
     if (code == 90) { return "layout_ms"; }
     if (code == 91) { return "appear"; }
+    if (code == 92) { return "hue"; }
+    if (code == 93) { return "saturation"; }
     return null;
 }
 
@@ -132,6 +134,7 @@ bool _ui_driver_prop_applies(int kind, int code, *int64 unset) {
     if (code >= 25 && code <= 28) { *unset = kUnset; }
     if (code >= 65 && code <= 72) { if (code == 70) { *unset = 1; } return kind == 5; }
     if (code == 89 || code == 91) { return kind == 12; }
+    if (code == 92 || code == 93) { *unset = code == 93 ? 100 : 0; return kind == 7; }
     return _ui_driver_prop_name(code) != null;
 }
 
@@ -178,7 +181,7 @@ void _ui_driver_tree_node(*String out, *Node node) {
     defer String_free(&props);
     if (node.kind != 0 && node.gap != 8) { String_appendf(&props, "\"gap\": %d", node.gap); any = true; }
     if (node.padding != 0) { String_appendf(&props, "%s\"padding\": %d", any ? ", " : "", node.padding); any = true; }
-    for (code in 4..92) {
+    for (code in 4..94) {
         if (node == ui.root) { break; }
         int64 unset = 0;
         if (!_ui_driver_prop_applies(node.kind, code, &unset)) { continue; }

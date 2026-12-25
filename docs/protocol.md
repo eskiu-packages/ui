@@ -79,6 +79,7 @@ it into `Mutation` records for tests and tools.
 | | | 46 | shadow: the elevation of a raised view (points; 0: none) |
 | | | 47 | cover: an image fills its box, cropped (1), or fits in it (0) |
 | | | 48 | pixelated: an image scales without smoothing (1) |
+| | | 92, 93 | hue (degrees; 0) and saturation (percent; 100) of an image, one matrix over its sRGB channels (`hosts/image_color.h`) |
 | | | 49 | long press listener (1: report a long press) |
 | | | 50 | gradient end color (RGBA, 0: none), from the background color |
 | | | 51 | gradient angle (degrees, as CSS; 180 top to bottom) |

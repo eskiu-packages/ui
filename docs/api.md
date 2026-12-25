@@ -2094,7 +2094,7 @@ struct Node {
     string name;
     int gap;
     int padding;
-    int64[92] props;
+    int64[94] props;
     *Node parent;
     List<*Node> children;
     List<*Node> emitted;
@@ -2123,6 +2123,7 @@ struct Node {
     fn(string)->void on_text;
     fn(bool)->void on_bool;
     bool virtual;
+    bool refreshable;   // a scroll that has had a RefreshControl since it was made (kind 6)
     int row_count;
     int row_height;
     int header_height;
@@ -2345,7 +2346,8 @@ included, is hidden), 89 a modal's presentation (Presentation: 0 the whole scree
 sheet from the bottom edge, 2 a dialog centered over a dim backdrop), 90 layout animation
 (ms; 0 none: a frame the layout changes moves there over that time, with prop 40's easing),
 91 a modal's appearing (0 the host's default, 1 animated as its presentation does, 2 at
-once). A switch's or a slider's text color (prop 9) is its accent: the track when on, the
+once), 92 hue (degrees an image's colors are turned) and 93 saturation (percent; 100: as
+they are), one matrix over its sRGB channels (hosts/image_color.h). A switch's or a slider's text color (prop 9) is its accent: the track when on, the
 filled part and the thumb.
 An input's value is its text. Kinds: 0 scope, 1 column, 2 row, 3 text, 4 button,
 5 text input, 6 scroll (a column whose content scrolls), 7 image, 8 pressable (a column
@@ -4483,6 +4485,7 @@ struct Style {
     int shadow;
     bool cover;
     bool pixelated;
+    int hue; int saturation = 100;
     int64 gradient = -1; int gradient_angle = 180;
     string font;
     int blur;
@@ -4523,7 +4526,10 @@ min_width, max_width, min_height and max_height bound the size the layout gives 
 its elevation in points (0: none), as React Native's elevation. `cover` makes an Image fill
 its box, cropped, instead of fitting in it (React Native's resizeMode "cover"). `pixelated`
 scales an Image without smoothing, each pixel a sharp square (pixel art; CSS's
-image-rendering: pixelated). `gradient` paints the background as a linear gradient from
+image-rendering: pixelated). `hue` (degrees) turns an Image's colors around the color wheel
+and `saturation` (percent; 100 as they are, 0 grays, over 100 stronger) sets how vivid they
+are, both keeping how light each one is: the same result on every host, for a sprite or an
+icon in several colors. `gradient` paints the background as a linear gradient from
 `background` (transparent when unset) to this color (RGBA), along `gradient_angle` degrees
 as CSS measures it: 180 (the default) top to bottom, 90 left to right, 135 corner to corner.
 `blur` (points, 0: none) shows what is behind the element blurred, as frosted glass, under

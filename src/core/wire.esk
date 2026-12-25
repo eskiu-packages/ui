@@ -59,7 +59,8 @@
 // sheet from the bottom edge, 2 a dialog centered over a dim backdrop), 90 layout animation
 // (ms; 0 none: a frame the layout changes moves there over that time, with prop 40's easing),
 // 91 a modal's appearing (0 the host's default, 1 animated as its presentation does, 2 at
-// once). A switch's or a slider's text color (prop 9) is its accent: the track when on, the
+// once), 92 hue (degrees an image's colors are turned) and 93 saturation (percent; 100: as
+// they are), one matrix over its sRGB channels (hosts/image_color.h). A switch's or a slider's text color (prop 9) is its accent: the track when on, the
 // filled part and the thumb.
 // An input's value is its text. Kinds: 0 scope, 1 column, 2 row, 3 text, 4 button,
 // 5 text input, 6 scroll (a column whose content scrolls), 7 image, 8 pressable (a column

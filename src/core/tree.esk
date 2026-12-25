@@ -34,7 +34,7 @@ struct Node {
     int gap;
     int padding;
     // The value last sent for each int prop (by code), so only a change is sent again.
-    int64[92] props;
+    int64[94] props;
     *Node parent;
     List<*Node> children;
     List<*Node> emitted;
@@ -676,6 +676,8 @@ bool _ui_same_element(*Node old, bool refresh) {
     ui_prop(node, fresh, 46, style.shadow, 0);
     ui_prop(node, fresh, 47, style.cover ? 1 : 0, 0);
     ui_prop(node, fresh, 48, style.pixelated ? 1 : 0, 0);
+    ui_prop(node, fresh, 92, style.hue, 0);
+    ui_prop(node, fresh, 93, style.saturation, 100);
     ui_prop(node, fresh, 50, style.gradient, -1);
     ui_prop(node, fresh, 51, style.gradient_angle, 180);
     ui_prop(node, fresh, 52, style.blur, 0);
