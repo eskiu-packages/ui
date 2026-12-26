@@ -31,7 +31,7 @@ static void transformOf(Node *node, Gdiplus::Matrix &m) {
 
 // A soft shadow under a raised child (Style.shadow, elevation in points), as the web's two
 // shadows: layers of a dark color, wider and fainter, offset down.
-static void paintShadow(Gdiplus::Graphics &g, Node *node) {
+static void paintShadow(Gdiplus::Graphics &g, Node *node, double alpha = 1) {
     Gdiplus::RectF r = boxOf(node);
     float elevation = (float)px(node->shadow), radius = (float)px(node->radius);
     int layers = 8;
@@ -39,7 +39,7 @@ static void paintShadow(Gdiplus::Graphics &g, Node *node) {
         float spread = elevation * 2 * i / layers;
         Gdiplus::RectF ring(r.X - spread / 2, r.Y - spread / 2 + elevation / 2, r.Width + spread, r.Height + spread);
         std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(ring, radius + spread / 2));
-        Gdiplus::SolidBrush brush(Gdiplus::Color((BYTE)std::lround(0.16 * 255 / layers * 1.6), 17, 24, 39));
+        Gdiplus::SolidBrush brush(Gdiplus::Color((BYTE)std::lround(0.16 * 255 / layers * 1.6 * alpha), 17, 24, 39));
         g.FillPath(&brush, path.get());
     }
 }
@@ -71,7 +71,7 @@ static void paintChildEffects(HWND parent, HDC hdc) {
     for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
         Node *child = (Node *)YGNodeGetContext(YGNodeGetChild(yoga, i));
         if (!child->hwnd || YGNodeStyleGetDisplay(child->yoga) == YGDisplayNone || !(GetWindowLongW(child->hwnd, GWL_STYLE) & WS_VISIBLE)) continue;
-        if (!child->shadow && !transformed(child)) continue;
+        if ((!child->shadow && !transformed(child)) || isGlass(child->hwnd)) continue;
         Gdiplus::GraphicsState state = g.Save();
         if (transformed(child)) {
             Gdiplus::Matrix m;

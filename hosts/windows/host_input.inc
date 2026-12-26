@@ -7,6 +7,18 @@ static bool transformed(Node *node);
 static void refreshBlurs();
 static void wheelAtTop(Node *node, int delta);
 
+// Views over others (host_glass.inc).
+static void glassLater();
+static void glassDirty(HWND hwnd, const RECT *rect = nullptr);
+static bool glassPaint(HWND hwnd);
+static bool glassOpacity(Node *node);
+static bool isGlass(HWND hwnd);
+static void glassForget(HWND hwnd);
+static void glassUsed(HWND hwnd, UINT msg);
+static LRESULT CALLBACK fieldSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR);
+// While a control draws itself over black and then over white, the color behind it (-1: none).
+static int64_t glassBack = -1;
+
 // A memory DC for measuring, made once.
 static HDC measureDC() {
     static HDC hdc;
@@ -229,7 +241,7 @@ static HWND containerOf(Node *node) {
 }
 
 static void applyOpacity(Node *node) {
-    if (!node->hwnd) return;
+    if (!node->hwnd || glassOpacity(node)) return;
     double alpha = node->shownOpacity / 100.0;
     if (node->pressed) alpha *= 0.7;
     LONG ex = GetWindowLongW(node->hwnd, GWL_EXSTYLE);
@@ -258,7 +270,11 @@ static void placeWindow(Node *node) {
     RECT want = {x, y, w, h};
     if (EqualRect(&want, &node->placed)) return;
     node->placed = want;
+    // In glass, where it was and where it is are drawn again.
+    glassDirty(node->hwnd);
     SetWindowPos(node->hwnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    glassDirty(node->hwnd);
+    glassLater();
 }
 
 static HWND makeWindow(const wchar_t *cls, const wchar_t *text, DWORD style, HWND parent, DWORD ex = 0) {
@@ -410,6 +426,8 @@ static void scrollTo(Node *node, double y, bool report) {
     info.nPos = px(y);
     SetScrollInfo(node->hwnd, SB_VERT, &info, TRUE);
     refreshBlurs();
+    glassDirty(node->hwnd);
+    glassLater();
     ShowScrollBar(node->hwnd, SB_VERT, node->documentHeight > node->h + 0.5);
     if (!report) return;
     reportWindows();

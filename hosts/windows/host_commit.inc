@@ -30,13 +30,16 @@ static void applyFont(Node *node) {
 
 static void insertWindow(Node *node, HWND parent, Node *next) {
     if (!node->hwnd) return;
-    if (GetParent(node->hwnd) != parent) { SetParent(node->hwnd, parent); node->placed.left = INT32_MIN; }
+    glassDirty(node->hwnd);
+    if (GetParent(node->hwnd) != parent) { SetParent(node->hwnd, parent); node->placed.left = INT32_MIN; applyOpacity(node); }
     // Later siblings draw over earlier ones: the top of Windows' z-order is the last child.
     HWND after = next && next->hwnd && GetParent(next->hwnd) == parent ? next->hwnd : HWND_TOP;
     SetWindowPos(node->hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     if (node->kind != 14 || node->active) {
         if (node->kind != 11) ShowWindow(node->hwnd, SW_SHOWNA);
     }
+    glassDirty(node->hwnd);
+    glassLater();
 }
 
 static void createNode(int id, int generation, int kind) {
@@ -58,6 +61,7 @@ static void createNode(int id, int generation, int kind) {
         node->hwnd = makeWindow(kViewClass, L"", WS_CLIPCHILDREN, nullptr, WS_EX_CONTROLPARENT);
         node->inner = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_LEFT, 0, 0, 0, 0,
                                       node->hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SetWindowSubclass(node->inner, fieldSubclass, 2, 0);
         SendMessageW(node->inner, WM_SETFONT, (WPARAM)fontOf(node), FALSE);
         SendMessageW(node->inner, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
     } else if (kind == 6) {
@@ -127,6 +131,8 @@ static void removeNode(Node *node) {
     if (parent) YGNodeRemoveChild(parent, node->yoga);
     for (size_t i = 0; i < modals.size(); i++) if (modals[i] == node) { modals.erase(modals.begin() + (long)i); break; }
     if (node->hwnd) {
+        glassDirty(node->hwnd);
+        glassLater();
         if (removeScreen(node)) {}
         else if (insideLeaving(node->hwnd)) {
             // It goes with its screen once the slide ends.
@@ -150,6 +156,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         abort();
     }
     Node *node = found->second;
+    if (node->hwnd && (op == 2 || op == 3 || op == 9)) glassDirty(node->hwnd);
     // The grid (hosts/grid.h) keeps the props it reads.
     if (op == 2 && node->yoga) ui_grid_prop(node->yoga, kind, before);
     if (op == 9 && node->yoga) ui_grid_tracks(node->yoga, kind, text);
@@ -296,6 +303,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         if (node->hwnd) {
             SetWindowPos(node->hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             ShowWindow(node->hwnd, SW_SHOWNA);
+            glassLater();
         }
     } else if (op == 4 || op == 5) {
         auto parentAt = nodes.find(parent);
@@ -434,7 +442,9 @@ static void relayout() {
         ui_grid_calculate(modal->yoga, (float)width, (float)height, ui_layout_direction());
         place(modal->yoga);
     }
+    glassBeforeRedraw();
     RedrawWindow(mainWindow, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE);
+    glassAfterRedraw();
 }
 
 #include "host_requests.inc"

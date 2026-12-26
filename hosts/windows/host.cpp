@@ -67,8 +67,9 @@ static void ui_core_error(const char *message) { fprintf(stderr, "ui: %s\n", mes
 // Messages the host posts to its window.
 static const UINT WM_UI_TICK = WM_APP + 1;
 static const UINT WM_UI_RUN = WM_APP + 2;
+static const UINT WM_UI_GLASS = WM_APP + 3;
 // Timer ids: the core's timers are kTimerBase + token.
-static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5;
+static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5, kCaretTimer = 6;
 static const UINT_PTR kTimerBase = 0x10000;
 // Menu commands.
 enum { kCmdClose = 100, kCmdUndo, kCmdCut, kCmdCopy, kCmdPaste, kCmdSelectAll, kCmdBack, kCmdAbout, kCmdRefresh };
@@ -262,25 +263,7 @@ static HBRUSH brushOf(int color) {
     return brushes[c] = CreateSolidBrush(c);
 }
 
-// A font file the app ships, added for this process; its family name, or "" when it does not load.
-static std::map<std::wstring, std::wstring> fontFamilies;
-static std::wstring familyOf(const std::wstring &file) {
-    auto found = fontFamilies.find(file);
-    if (found != fontFamilies.end()) return found->second;
-    std::wstring path = PathIsRelativeW(file.c_str()) ? exeDir + L"\\assets\\" + file : file;
-    std::wstring family;
-    Gdiplus::PrivateFontCollection collection;
-    if (collection.AddFontFile(path.c_str()) == Gdiplus::Ok && collection.GetFamilyCount() > 0) {
-        Gdiplus::FontFamily one;
-        int found_count = 0;
-        collection.GetFamilies(1, &one, &found_count);
-        WCHAR name[LF_FACESIZE] = {};
-        if (found_count == 1 && one.GetFamilyName(name) == Gdiplus::Ok) family = name;
-        if (!family.empty()) AddFontResourceExW(path.c_str(), FR_PRIVATE, nullptr);
-    }
-    if (family.empty()) fprintf(stderr, "ui: font %s did not load\n", narrow(file.c_str()).c_str());
-    return fontFamilies[file] = family;
-}
+#include "host_fonts.inc"
 
 // The default text size, as the other hosts'.
 static const int kTextSize = 16;
@@ -364,15 +347,9 @@ static bool paintingBlur;
 static void paintBlur(Node *node, HDC hdc, RECT rect);
 static void paintChildEffects(HWND parent, HDC hdc);
 
-// A node's box: what is behind it, then its background (or gradient) and border in its
-// rounded rectangle. `dim` lightens it while a pressable is held.
-static void paintBox(Node *node, HDC hdc, RECT rect, int fill, double dim = 1) {
-    Gdiplus::Graphics g(hdc);
-    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-    Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
-    Gdiplus::RectF r((float)rect.left, (float)rect.top, (float)(rect.right - rect.left), (float)(rect.bottom - rect.top));
-    if (!paintingBlur) g.FillRectangle(&under, r);
+// A node's background (or gradient) and border in its rounded rectangle. `dim` lightens it
+// while a pressable is held.
+static void boxOn(Gdiplus::Graphics &g, Node *node, Gdiplus::RectF r, int fill, double dim = 1) {
     float radius = (float)px(node->radius);
     std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(r, radius));
     if (node->gradientTo) {
@@ -394,6 +371,34 @@ static void paintBox(Node *node, HDC hdc, RECT rect, int fill, double dim = 1) {
         std::unique_ptr<Gdiplus::GraphicsPath> line(roundedPath(inside, std::max(0.0f, radius - bw / 2)));
         Gdiplus::Pen pen(colorOf(node->borderColor, dim), bw);
         g.DrawPath(&pen, line.get());
+    }
+}
+
+// A node's box in its own window: what is behind it goes first.
+static void paintBox(Node *node, HDC hdc, RECT rect, int fill, double dim = 1) {
+    Gdiplus::Graphics g(hdc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
+    Gdiplus::RectF r((float)rect.left, (float)rect.top, (float)(rect.right - rect.left), (float)(rect.bottom - rect.top));
+    if (!paintingBlur) g.FillRectangle(&under, r);
+    boxOn(g, node, r, fill, dim);
+}
+
+// A field the app does not style: the system's look (a border, an accent line under it while
+// it has the focus).
+static void fieldOn(Gdiplus::Graphics &g, Node *node, int w, int h) {
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    Gdiplus::RectF r(0.5f, 0.5f, (float)w - 1, (float)h - 1);
+    std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(r, (float)px(4)));
+    Gdiplus::SolidBrush fill(colorOf(fieldBackground()));
+    g.FillPath(&fill, path.get());
+    Gdiplus::Pen pen(colorOf(fieldBorder()), 1);
+    g.DrawPath(&pen, path.get());
+    if (GetFocus() == node->inner) {
+        Gdiplus::SolidBrush line(colorOf(accent()));
+        g.FillRectangle(&line, (float)px(1), (float)h - px(2), (float)w - px(2), (float)px(2));
     }
 }
 
@@ -446,24 +451,12 @@ static void paintView(HWND hwnd, HDC hdc) {
         return;
     }
     if (node->kind == 5) {
-        // A field's frame: the app's box, or the system's look (a border, an accent line
-        // under it while it has the focus).
+        // A field's frame: the app's box, or the system's look.
         if (node->styled) { paintBox(node, hdc, rect, node->shownBackground); return; }
         Gdiplus::Graphics g(hdc);
         Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
         g.FillRectangle(&under, (INT)0, (INT)0, (INT)rect.right, (INT)rect.bottom);
-        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-        Gdiplus::RectF r(0.5f, 0.5f, (float)rect.right - 1, (float)rect.bottom - 1);
-        std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(r, (float)px(4)));
-        Gdiplus::SolidBrush fill(colorOf(fieldBackground()));
-        g.FillPath(&fill, path.get());
-        Gdiplus::Pen pen(colorOf(fieldBorder()), 1);
-        g.DrawPath(&pen, path.get());
-        if (GetFocus() == node->inner) {
-            Gdiplus::SolidBrush line(colorOf(accent()));
-            g.FillRectangle(&line, (float)px(1), (float)rect.bottom - px(2), (float)rect.right - px(2), (float)px(2));
-        }
+        fieldOn(g, node, rect.right, rect.bottom);
         return;
     }
     if (node->blur) { paintBlur(node, hdc, rect); paintingBlur = true; }
@@ -472,45 +465,54 @@ static void paintView(HWND hwnd, HDC hdc) {
     paintChildEffects(hwnd, hdc);
 }
 
-// A styled button (owner drawn): its box and its title in its font and color.
+// A switch: a pill with a knob, the accent color when on.
+static void switchOn(Gdiplus::Graphics &g, Node *node, Gdiplus::RectF r, bool held) {
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    float w = (float)px(40), h = (float)px(20);
+    float x = r.X, y = r.Y + (r.Height - h) / 2;
+    Gdiplus::RectF pill(x + 0.5f, y + 0.5f, w - 1, h - 1);
+    std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(pill, h / 2));
+    float knob = h - (float)px(node->on ? 8 : 10);
+    float kx = node->on ? x + w - h / 2 - knob / 2 : x + h / 2 - knob / 2;
+    float ky = y + (h - knob) / 2;
+    if (node->on) {
+        Gdiplus::SolidBrush fill(colorOf(node->textColor ? node->textColor : accent(), held ? 0.8 : 1));
+        g.FillPath(&fill, path.get());
+        Gdiplus::SolidBrush dot(Gdiplus::Color(255, 255, 255, 255));
+        g.FillEllipse(&dot, kx, ky, knob, knob);
+    } else {
+        Gdiplus::Pen pen(colorOf(darkMode ? rgba(200, 200, 200) : rgba(96, 96, 96)), (float)std::max(1, px(1)));
+        g.DrawPath(&pen, path.get());
+        Gdiplus::SolidBrush dot(colorOf(darkMode ? rgba(200, 200, 200) : rgba(96, 96, 96)));
+        g.FillEllipse(&dot, kx, ky, knob, knob);
+    }
+}
+
+// A styled button's title, in its font.
+static void inkTitle(Node *node, HDC hdc, RECT rect, COLORREF color) {
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, color);
+    HGDIOBJ old = SelectObject(hdc, fontOf(node));
+    DrawTextW(hdc, node->text.c_str(), (int)node->text.size(), &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(hdc, old);
+}
+
+// An owner-drawn control: a switch, or a styled button, its box and its title.
 static void paintButton(Node *node, const DRAWITEMSTRUCT *item) {
     RECT rect = item->rcItem;
     bool held = (item->itemState & ODS_SELECTED) != 0;
     HDC hdc = item->hDC;
     if (node->kind == 9) {
-        // A switch: a pill with a knob, the accent color when on.
         Gdiplus::Graphics g(hdc);
-        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        Gdiplus::RectF r((float)rect.left, (float)rect.top, (float)(rect.right - rect.left), (float)(rect.bottom - rect.top));
         Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
-        g.FillRectangle(&under, (INT)rect.left, (INT)rect.top, (INT)(rect.right - rect.left), (INT)(rect.bottom - rect.top));
-        float w = (float)px(40), h = (float)px(20);
-        float x = (float)rect.left, y = (float)rect.top + ((float)(rect.bottom - rect.top) - h) / 2;
-        Gdiplus::RectF pill(x + 0.5f, y + 0.5f, w - 1, h - 1);
-        std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(pill, h / 2));
-        float knob = h - (float)px(node->on ? 8 : 10);
-        float kx = node->on ? x + w - h / 2 - knob / 2 : x + h / 2 - knob / 2;
-        float ky = y + (h - knob) / 2;
-        if (node->on) {
-            Gdiplus::SolidBrush fill(colorOf(node->textColor ? node->textColor : accent(), held ? 0.8 : 1));
-            g.FillPath(&fill, path.get());
-            Gdiplus::SolidBrush dot(Gdiplus::Color(255, 255, 255, 255));
-            g.FillEllipse(&dot, kx, ky, knob, knob);
-        } else {
-            Gdiplus::Pen pen(colorOf(darkMode ? rgba(200, 200, 200) : rgba(96, 96, 96)), (float)std::max(1, px(1)));
-            g.DrawPath(&pen, path.get());
-            Gdiplus::SolidBrush dot(colorOf(darkMode ? rgba(200, 200, 200) : rgba(96, 96, 96)));
-            g.FillEllipse(&dot, kx, ky, knob, knob);
-        }
+        g.FillRectangle(&under, r);
+        switchOn(g, node, r, held);
         return;
     }
     paintBox(node, hdc, rect, node->shownBackground, held ? 0.7 : 1);
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, colorRef(node->textColor ? node->textColor : defaultText()));
-    HGDIOBJ old = SelectObject(hdc, fontOf(node));
-    RECT inside = rect;
-    DrawTextW(hdc, node->text.c_str(), (int)node->text.size(), &inside, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SelectObject(hdc, old);
+    inkTitle(node, hdc, rect, colorRef(node->textColor ? node->textColor : defaultText()));
     if ((item->itemState & ODS_FOCUS) && !(item->itemState & ODS_NOFOCUSRECT)) {
         RECT focus = rect;
         InflateRect(&focus, -px(2), -px(2));
@@ -520,38 +522,38 @@ static void paintButton(Node *node, const DRAWITEMSTRUCT *item) {
 
 // An activity indicator: an arc turning once a second, on the host's clock.
 static double hostNow();
-static void paintSpinner(Node *node, HDC hdc, RECT rect) {
-    Gdiplus::Graphics g(hdc);
-    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
-    g.FillRectangle(&under, (INT)0, (INT)0, (INT)rect.right, (INT)rect.bottom);
+static void spinnerOn(Gdiplus::Graphics &g, Node *node, int w, int h) {
     if (!node->spinning) return;
-    float size = (float)std::min(rect.right, rect.bottom);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    float size = (float)std::min(w, h);
     float stroke = std::max(2.0f, size / 10);
     Gdiplus::Pen pen(colorOf(node->textColor ? node->textColor : accent()), stroke);
     pen.SetStartCap(Gdiplus::LineCapRound);
     pen.SetEndCap(Gdiplus::LineCapRound);
     float angle = (float)std::fmod(hostNow() * 0.36, 360.0);
-    g.DrawArc(&pen, (rect.right - size) / 2 + stroke / 2, (rect.bottom - size) / 2 + stroke / 2, size - stroke, size - stroke, angle, 270);
+    g.DrawArc(&pen, (w - size) / 2 + stroke / 2, (h - size) / 2 + stroke / 2, size - stroke, size - stroke, angle, 270);
+}
+static void paintSpinner(Node *node, HDC hdc, RECT rect) {
+    Gdiplus::Graphics g(hdc);
+    Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
+    g.FillRectangle(&under, (INT)0, (INT)0, (INT)rect.right, (INT)rect.bottom);
+    spinnerOn(g, node, rect.right, rect.bottom);
 }
 
 // An image, fitted in its box or covering it (cropped), smoothed or pixelated.
-static void paintImage(Node *node, HDC hdc, RECT rect) {
-    Gdiplus::Graphics g(hdc);
-    Gdiplus::SolidBrush under(colorOf(ownBackdrop(node)));
-    g.FillRectangle(&under, (INT)0, (INT)0, (INT)rect.right, (INT)rect.bottom);
+static void imageOn(Gdiplus::Graphics &g, Node *node, int w, int h) {
     Gdiplus::Bitmap *image = node->image.get();
     if (!image || image->GetWidth() == 0 || image->GetHeight() == 0) return;
     double iw = image->GetWidth(), ih = image->GetHeight();
-    double sx = rect.right / iw, sy = rect.bottom / ih;
+    double sx = w / iw, sy = h / ih;
     double s = node->cover ? std::max(sx, sy) : std::min(sx, sy);
-    Gdiplus::RectF to((float)((rect.right - iw * s) / 2), (float)((rect.bottom - ih * s) / 2), (float)(iw * s), (float)(ih * s));
-    g.SetClip(Gdiplus::Rect(0, 0, rect.right, rect.bottom));
+    Gdiplus::RectF to((float)((w - iw * s) / 2), (float)((h - ih * s) / 2), (float)(iw * s), (float)(ih * s));
+    g.SetClip(Gdiplus::Rect(0, 0, w, h), Gdiplus::CombineModeIntersect);
     g.SetInterpolationMode(node->pixelated ? Gdiplus::InterpolationModeNearestNeighbor : Gdiplus::InterpolationModeHighQualityBicubic);
     g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
     if (node->radius > 0) {
-        std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(Gdiplus::RectF(0, 0, (float)rect.right, (float)rect.bottom), (float)px(node->radius)));
-        g.SetClip(path.get());
+        std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(Gdiplus::RectF(0, 0, (float)w, (float)h), (float)px(node->radius)));
+        g.SetClip(path.get(), Gdiplus::CombineModeIntersect);
     }
     float m[9];
     if (!ui_image_matrix(node->hue, node->saturation, m)) { g.DrawImage(image, to); return; }
@@ -561,6 +563,12 @@ static void paintImage(Node *node, HDC hdc, RECT rect) {
     Gdiplus::ImageAttributes attributes;
     attributes.SetColorMatrix(&color);
     g.DrawImage(image, to, 0, 0, (float)iw, (float)ih, Gdiplus::UnitPixel, &attributes);
+}
+static void paintImage(Node *node, HDC hdc, RECT rect) {
+    Gdiplus::Graphics g(hdc);
+    Gdiplus::SolidBrush under(colorOf(ownBackdrop(node)));
+    g.FillRectangle(&under, (INT)0, (INT)0, (INT)rect.right, (INT)rect.bottom);
+    imageOn(g, node, rect.right, rect.bottom);
 }
 
 // Paints into `hdc` through a bitmap, so nothing flickers.
@@ -584,6 +592,7 @@ static void buffered(HWND hwnd, HDC hdc, F paint) {
 #include "host_views.inc"
 #include "host_props.inc"
 #include "host_effects.inc"
+#include "host_glass.inc"
 #include "host_commit.inc"
 #include "host_main.inc"
 #ifdef UI_TEST

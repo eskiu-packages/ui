@@ -20,6 +20,14 @@ static bool disabledChildAt(HWND hwnd, POINT point) {
     }
 }
 
+// Whether an element keeps the pointer: a container that takes no input lets it through.
+static bool takesPointer(Node *node) {
+    int k = node->kind;
+    if (k == 4 || k == 5 || k == 6 || k == 8 || k == 9 || k == 12 || k == 13 || k == 15) return true;
+    if (node->hoverListening) return true;
+    return findUp(node, [](Node *n) { return n->panListening || n->longListening; }) != nullptr;
+}
+
 static LRESULT CALLBACK viewProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     bool handled = false;
     LRESULT result = notifyChild(hwnd, msg, wParam, lParam, &handled);
@@ -28,13 +36,23 @@ static LRESULT CALLBACK viewProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     switch (msg) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: {
+            if (glassPaint(hwnd)) return 0;
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
             buffered(hwnd, hdc, [&](HDC memory, RECT) { paintView(hwnd, memory); });
             EndPaint(hwnd, &ps);
             return 0;
         }
-        case WM_PRINTCLIENT: paintView(hwnd, (HDC)wParam); return 0;
+        case WM_PRINTCLIENT:
+            if (glassBack >= 0) {
+                // A control asks what is behind it (host_glass.inc).
+                RECT r;
+                GetClientRect(hwnd, &r);
+                FillRect((HDC)wParam, &r, (HBRUSH)GetStockObject(glassBack ? WHITE_BRUSH : BLACK_BRUSH));
+                return 0;
+            }
+            paintView(hwnd, (HDC)wParam);
+            return 0;
         case WM_NCHITTEST: {
             // A container that takes no input lets the pointer through to what is under it (a
             // pressable's label and rows, the window).
@@ -44,10 +62,7 @@ static LRESULT CALLBACK viewProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             ScreenToClient(hwnd, &over);
             if (transformedAt(hwnd, over, local)) return HTCLIENT;
             if (!owner) return HTTRANSPARENT;
-            bool takes = owner->kind == 8 || owner->kind == 12 || owner->kind == 5 || owner->kind == 13 ||
-                         owner->panListening || owner->longListening || owner->hoverListening;
-            if (!takes && findUp(owner, [](Node *n) { return n->panListening || n->longListening; })) takes = true;
-            return takes ? HTCLIENT : HTTRANSPARENT;
+            return takesPointer(owner) && owner->kind != 6 ? HTCLIENT : HTTRANSPARENT;
         }
         case WM_LBUTTONDOWN: {
             Node *owner = node ? node : owningNode(hwnd);
@@ -103,6 +118,7 @@ static LRESULT CALLBACK scrollProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
     switch (msg) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: {
+            if (glassPaint(hwnd)) return 0;
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
             if (node) {
@@ -158,6 +174,7 @@ static LRESULT CALLBACK imageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     switch (msg) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: {
+            if (glassPaint(hwnd)) return 0;
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
             if (node) buffered(hwnd, hdc, [&](HDC memory, RECT r) { paintImage(node, memory, r); });
@@ -177,6 +194,7 @@ static LRESULT CALLBACK spinnerProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
     switch (msg) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: {
+            if (glassPaint(hwnd)) return 0;
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
             if (node) buffered(hwnd, hdc, [&](HDC memory, RECT r) { paintSpinner(node, memory, r); });
@@ -264,6 +282,10 @@ static LRESULT notifyChild(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, bo
         *handled = true;
         int text = node->textColor ? node->textColor : defaultText();
         SetTextColor(hdc, colorRef(text));
+        if (glassBack >= 0) {
+            SetBkColor(hdc, (COLORREF)glassBack);
+            return (LRESULT)GetStockObject(glassBack ? WHITE_BRUSH : BLACK_BRUSH);
+        }
         int back = node->kind == 5 && !node->styled ? fieldBackground() : ownBackdrop(node);
         SetBkColor(hdc, colorRef(back));
         SetBkMode(hdc, OPAQUE);
@@ -290,7 +312,10 @@ static LRESULT CALLBACK nodeSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             if (node->hwnd == hwnd) { node->hwnd = nullptr; node->inner = nullptr; node->nativeView = nullptr; }
             windowNodes.erase(found);
         }
+        glassForget(hwnd);
         RemoveWindowSubclass(hwnd, nodeSubclass, id);
+    } else if (msg == WM_PAINT && glassPaint(hwnd)) {
+        return 0;
     } else if (msg == WM_ERASEBKGND) {
         Node *node = nodeOf(hwnd);
         if (node && (node->kind == 3 || (node->kind == 4 && node->styled))) return 1;
@@ -307,7 +332,9 @@ static LRESULT CALLBACK nodeSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             return 0;
         }
     }
-    return DefSubclassProc(hwnd, msg, wParam, lParam);
+    LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+    if (Node *node = nodeOf(hwnd)) if (node->kind == 4 || node->kind == 9 || node->kind == 15) glassUsed(hwnd, msg);
+    return result;
 }
 
 static void track(Node *node, HWND hwnd) {
@@ -360,6 +387,7 @@ static void mountNative(Node *node, const std::string &type) {
     MoveWindow(view, 0, 0, r.right, r.bottom, TRUE);
     ShowWindow(view, SW_SHOWNA);
     node->nativeView = view;
+    glassLater();
 }
 
 static void ui_host_named(int id, const char *name, const char *value) {
@@ -526,11 +554,13 @@ static void screenActive(Node *node, int active) {
         if (!node->wasActive && screensOver(node, true)) slidingIn.push_back(node);
         node->wasActive = true;
         if (node->hwnd) ShowWindow(node->hwnd, SW_SHOWNA);
+        glassLater();
     } else if (node->wasActive) {
         // Under the new top while it slides in, then hidden (property 5: only the wait).
         int id = node->id;
         animate(node, 5, 0, 0, [node, id]() {
             if (alive(node, id) && !node->active && node->hwnd) ShowWindow(node->hwnd, SW_HIDE);
+            glassLater();
         }, kSlideMs, 3);
     } else if (node->hwnd) ShowWindow(node->hwnd, SW_HIDE);
 }

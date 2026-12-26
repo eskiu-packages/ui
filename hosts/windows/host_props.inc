@@ -93,10 +93,9 @@ static UINT textAlignFlags(Node *node) {
     return flags | (rtl ? DT_RIGHT : DT_LEFT);
 }
 
-// A Text, painted by the host: inside its padding, in its font, color and alignment, with its
-// line height and its maximum of lines (the last cut with an ellipsis).
-static void paintText(Node *node, HDC hdc, RECT rect) {
-    FillRect(hdc, &rect, brushOf(ownBackdrop(node)));
+// A Text's lines: inside its padding, in its font and alignment, with its line height and its
+// maximum of lines (the last cut with an ellipsis).
+static void inkText(Node *node, HDC hdc, RECT rect, COLORREF color) {
     RECT inside = rect;
     if (node->yoga) {
         inside.left += px(YGNodeLayoutGetPadding(node->yoga, YGEdgeLeft));
@@ -105,7 +104,7 @@ static void paintText(Node *node, HDC hdc, RECT rect) {
         inside.bottom -= px(YGNodeLayoutGetPadding(node->yoga, YGEdgeBottom));
     }
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, colorRef(node->textColor ? node->textColor : defaultText()));
+    SetTextColor(hdc, color);
     HGDIOBJ old = SelectObject(hdc, fontOf(node));
     UINT align = textAlignFlags(node) | DT_NOPREFIX | DT_EXPANDTABS;
     if (node->lineHeight <= 0 && node->maxLines <= 0) {
@@ -123,6 +122,12 @@ static void paintText(Node *node, HDC hdc, RECT rect) {
         }
     }
     SelectObject(hdc, old);
+}
+
+// A Text, painted by the host.
+static void paintText(Node *node, HDC hdc, RECT rect) {
+    FillRect(hdc, &rect, brushOf(ownBackdrop(node)));
+    inkText(node, hdc, rect, colorRef(node->textColor ? node->textColor : defaultText()));
 }
 
 // ---- stacking, clipping and the layout animation ----
@@ -143,13 +148,16 @@ static void restack(Node *parent) {
     for (auto &entry : children) {
         if (entry.first->hwnd) SetWindowPos(entry.first->hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
+    if (HWND in = parent ? containerOf(parent) : nullptr) glassDirty(in);
+    glassLater();
 }
 
 // Style.clip: a child window never draws outside its parent's; with a radius the window's
 // region is its rounded box, which clips what is inside too.
 static void applyClip(Node *node) {
     if (!node->hwnd) return;
-    if (!node->clip || node->radius <= 0) { SetWindowRgn(node->hwnd, nullptr, TRUE); return; }
+    // Glass clips as it draws, with smooth edges.
+    if (!node->clip || node->radius <= 0 || isGlass(node->hwnd)) { SetWindowRgn(node->hwnd, nullptr, TRUE); return; }
     int w = std::max(0, px(node->x + node->w) - px(node->x)), h = std::max(0, px(node->y + node->h) - px(node->y));
     int d = 2 * std::min(px(node->radius), std::min(w, h) / 2);
     SetWindowRgn(node->hwnd, CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d), TRUE);

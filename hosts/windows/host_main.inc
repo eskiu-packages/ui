@@ -54,6 +54,7 @@ static void driverClock(bool owned, double now, bool settle) {
         if (spinnersShowing()) animationsRun();
     }
     RedrawWindow(mainWindow, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    glassPass();
 }
 
 // The window's client area into a PNG, as the compositor shows it.
@@ -74,6 +75,7 @@ static bool driverHostRequest(const std::string &request, std::string &answer) {
     if (driverText(request, "op") != "screenshot") return false;
     std::string file = driverText(request, "file");
     RedrawWindow(mainWindow, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    glassPass();
     RECT client;
     GetClientRect(mainWindow, &client);
     RECT window;
@@ -236,6 +238,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         case WM_UI_TICK:
             if (tickScheduled) runTick();
             return 0;
+        case WM_UI_GLASS: glassPass(); return 0;
         case WM_UI_RUN: {
             std::unique_ptr<std::function<void()>> work((std::function<void()> *)lParam);
             (*work)();
@@ -244,6 +247,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         case WM_TIMER:
             if (wParam == kFramesTimer) { if (framesOn) ui_dispatch_frame(nowMs() / 1000.0); }
             else if (wParam == kAnimTimer) stepAnimations();
+            else if (wParam == kCaretTimer) caretBlink();
             else if (wParam == kHoverTimer) updateHover();
             else if (wParam == kLongPressTimer) {
                 KillTimer(hwnd, kLongPressTimer);
@@ -295,11 +299,13 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                          suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
             reportWindow();
             relayout();
+            glassAllDirty();
             return 0;
         }
         case WM_SETTINGCHANGE:
             if (lParam && wcscmp((const wchar_t *)lParam, L"ImmersiveColorSet") == 0) applyAppearance();
             applyTextScale();
+            glassAllDirty();
             reportSystem();
             return 0;
         case WM_ACTIVATEAPP: ui_report_active(wParam ? 1 : 0); return 0;
@@ -339,6 +345,9 @@ static void registerClasses(HINSTANCE instance) {
     RegisterClassExW(&wc);
     wc.lpfnWndProc = spinnerProc;
     wc.lpszClassName = kSpinnerClass;
+    RegisterClassExW(&wc);
+    wc.lpfnWndProc = auraProc;
+    wc.lpszClassName = kAuraClass;
     RegisterClassExW(&wc);
     wc.lpfnWndProc = mainProc;
     wc.lpszClassName = kMainClass;
