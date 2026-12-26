@@ -95,6 +95,12 @@ static NSString *mimeFor(NSString *ext) {
         [self task:task say:ok ? @"" : @"not an update bundle"];
         return;
     }
+    if ([op isEqualToString:@"clear"]) {
+        ui_updates_free(&_updates);
+        [self saveUpdates];
+        [self task:task say:@""];
+        return;
+    }
     if ([op isEqualToString:@"apply"]) {
         [self promoteUpdates];
         [self task:task say:@""];
@@ -177,7 +183,7 @@ static NSString *mimeFor(NSString *ext) {
 
 // A real macOS desktop host for the shared wasm/DOM renderer. Native-core bridge
 // transport is a later step; this host tests WKWebView execution and rendering.
-@interface DesktopHost : NSObject <NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate>
+@interface DesktopHost : NSObject <NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @property(strong) NSWindow *window;
 @property(strong) WKWebView *web;
 @property(copy) NSString *url;
@@ -268,6 +274,7 @@ static NSString *mimeFor(NSString *ext) {
 
     self.web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, self.size.width, self.size.height) configuration:configuration];
     self.web.navigationDelegate = self;
+    self.web.UIDelegate = self;
 
 #ifndef UI_RELEASE
     // Safari's Web Inspector, for development builds.
@@ -321,6 +328,56 @@ static NSString *mimeFor(NSString *ext) {
 - (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     fprintf(stderr, "desktop load failed: %s\n", error.description.UTF8String);
     if (self.testing) exit(1);
+}
+
+// A link that opens a new window (target="_blank", window.open) goes to the browser.
+- (WKWebView *)webView:(WKWebView *)web createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
+   forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
+    NSURL *url = action.request.URL;
+    if (url) [NSWorkspace.sharedWorkspace openURL:url];
+    return nil;
+}
+
+// The page's alert, confirm and prompt, which WKWebView leaves to the app.
+- (void)webView:(WKWebView *)web runJavaScriptAlertPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame
+    completionHandler:(void (^)(void))done {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = message;
+    [alert addButtonWithTitle:@"OK"];
+    [alert runModal];
+    done();
+}
+
+- (void)webView:(WKWebView *)web runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame
+    completionHandler:(void (^)(BOOL))done {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = message;
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+    done([alert runModal] == NSAlertFirstButtonReturn);
+}
+
+- (void)webView:(WKWebView *)web runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)text
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))done {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = prompt;
+    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 260, 24)];
+    field.stringValue = text ?: @"";
+    alert.accessoryView = field;
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+    done([alert runModal] == NSAlertFirstButtonReturn ? field.stringValue : nil);
+}
+
+// <input type="file">.
+- (void)webView:(WKWebView *)web runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))done {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection;
+    panel.canChooseDirectories = parameters.allowsDirectories;
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        done(result == NSModalResponseOK ? panel.URLs : nil);
+    }];
 }
 
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {

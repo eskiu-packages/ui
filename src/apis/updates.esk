@@ -262,6 +262,14 @@ void _ui_update_use(string text) {
         || !_ui_update_locate(&_ui_updater.active)) {
         _ui_update_free(&_ui_updater.active);
         ui_storage_remove("ui.update.active");
+#ifdef __wasm__
+        // The page's side serves that bundle's files too: a new version of the app starts
+        // from the assets it ships.
+        List<string> strings;
+        strings.push("clear");
+        ui_command(0, 12, &strings);
+        strings.free();
+#endif
         return;
     }
     String_from(&_ui_updater.active_text, text);

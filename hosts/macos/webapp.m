@@ -50,6 +50,8 @@ static void uiwStop(void) {
 
 @implementation UiwMessages
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    // Another site's page in an <iframe> reaches this handler too: only the window's page counts.
+    if (!message.frameInfo.isMainFrame) return;
     if (![message.body isKindOfClass:NSString.class]) return;
     uiw_on_message(self.window, [(NSString *)message.body UTF8String]);
 }
@@ -59,7 +61,7 @@ static void uiwStop(void) {
 @property int ident;
 @property(strong) NSWindow *window;
 @property(strong) WKWebView *web;
-@property BOOL followTitle;
+@property BOOL followTitle, observing;   // the page's title names the window; it is watched
 @property(copy) NSString *origin;
 @end
 
@@ -81,7 +83,7 @@ static NSString *uiwOrigin(NSURL *url) {
 - (BOOL)windowShouldClose:(NSWindow *)sender { return uiw_on_close(self.ident) == 1; }
 
 - (void)windowWillClose:(NSNotification *)notification {
-    if (self.followTitle) {
+    if (self.observing) {
         @try { [self.web removeObserver:self forKeyPath:@"title"]; } @catch (id ignored) {}
     }
     [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"eskiu"];
@@ -334,7 +336,8 @@ int uiw_window_open(const char *title, const char *url, int width, int height, i
     if (gWindows.count == 0) [w.window center];
     else [w.window cascadeTopLeftFromPoint:NSMakePoint(NSMinX(gWindows.allValues.lastObject.window.frame) + 24,
                                                       NSMaxY(gWindows.allValues.lastObject.window.frame) - 24)];
-    if (w.followTitle) [w.web addObserver:w forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:nil];
+    w.observing = w.followTitle;
+    if (w.observing) [w.web addObserver:w forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:nil];
     gWindows[@(w.ident)] = w;
     [w.window makeKeyAndOrderFront:nil];
     if (flags & 2) dispatch_async(dispatch_get_main_queue(), ^{ [w.window toggleFullScreen:nil]; });
@@ -350,6 +353,7 @@ static UiwWindow *uiwWindow(int window) { return gWindows[@(window)]; }
 void uiw_window_title(int window, const char *title) {
     UiwWindow *w = uiwWindow(window);
     if (!w) return;
+    w.followTitle = NO;
     w.window.title = title && title[0] ? @(title) : gAppName;
 }
 

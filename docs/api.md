@@ -5318,7 +5318,7 @@ The window asks to close: 1 to close it. A page with onCloseRequested gets the e
 void uiw_on_closed(int window)
 ```
 
-The window closed.
+The window closed, or shows another page.
 
 ### webapp_filters
 

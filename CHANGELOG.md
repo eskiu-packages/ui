@@ -19,6 +19,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `<ui/webapp>` on macOS: a page of another site in an `<iframe>` could call the program's
+  commands.
+- `<ui/webapp>`: a window whose page asked `onCloseRequested` closes again after it goes to
+  another page or reloads; a title the program sets stays on macOS.
+- Asset updates on the web and in the webview hosts: a new version of the app starts from the
+  assets it ships, also when it was updated before; the old bundle's files were still served.
+- `ui run macos --webview` and `linux --webview`: opening a URL works, and on macOS a file
+  input and `confirm` too.
 - A modal with an opacity of its own that fades in stays at it (iOS showed it opaque; macOS and
   the web jumped), and one without a background keeps its dim when it loses its blur or its
   gradient (iOS, macOS).

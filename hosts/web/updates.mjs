@@ -6,7 +6,7 @@
 // (hosts/webview_updates.h).
 // `fetch URL HASH PATH` downloads one and checks its SHA-256 (answered "" or why not);
 // `ready VERSION "PATH HASH"...` records the bundle for the next load (and registers the
-// worker); `apply` uses it now.
+// worker); `apply` uses it now; `clear` goes back to the assets the app ships.
 export function createUpdates(dispatch, base) {
   const hosted = typeof location !== 'undefined' && (location.protocol === 'app:' || location.host === 'app.assets');
   async function viaHost(op, rest) {
@@ -50,6 +50,8 @@ export function createUpdates(dispatch, base) {
       } else if (op === 'apply' && state.ready) {
         state.active = state.ready;
         state.ready = null;
+      } else if (op === 'clear') {
+        state.active = state.ready = null;
       }
       await cache.put(at('state'), new Response(JSON.stringify(state), {headers: {'Content-Type': 'application/json'}}));
       if (navigator.serviceWorker) {

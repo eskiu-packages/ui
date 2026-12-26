@@ -186,4 +186,6 @@
     window: currentWindow,
     quit: (code = 0) => invoke("ui:quit", { code }),
   });
+  // A new page: the program forgets that the one before answered the window's close.
+  if (window.top === window) post(JSON.stringify({ kind: "start" }));
 })();

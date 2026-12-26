@@ -23,7 +23,9 @@ function page(os) {
     window, btoa, console, Promise, Map, Set, Object, Array, ArrayBuffer, Uint8Array, JSON, String, Error,
     fetch: async (url) => { fetched.push(url); return { ok: true, arrayBuffer: async () => new Uint8Array([9, 8, 7]).buffer }; },
   });
+  window.top = window;
   vm.runInContext(bridge, context);
+  assert.deepEqual(posted.shift(), { kind: 'start' });
   return { eskiu: window.__ESKIU__, posted, fetched, window };
 }
 

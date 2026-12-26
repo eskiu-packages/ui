@@ -6,6 +6,7 @@
 //   fetch?url=U&hash=H&path=P   download U, check its SHA-256, keep it as ui-updates/H
 //   ready?version=V&file=P%20H  the downloaded bundle, used from the next page load
 //   apply                       use it now
+//   clear                       none: the assets the app ships
 //
 // Each answer is text: "" or why not. The state (ui-updates/state) is the bundle in use and
 // the waiting one: "active V" or "ready V" lines, each followed by its "PATH HASH" lines.

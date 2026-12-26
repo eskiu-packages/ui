@@ -160,6 +160,9 @@ static void updateRequest(ICoreWebView2WebResourceRequestedEventArgs* args, cons
         else text = "not an update bundle";
     } else if (op == "apply") {
         promoteUpdates();
+    } else if (op == "clear") {
+        ui_updates_free(&g_updates);
+        if (!g_updates_dir.empty()) saveUpdates();
     } else {
         char *url = ui_updates_query(query.c_str(), "url", 0), *hash = ui_updates_query(query.c_str(), "hash", 0);
         bool ok = op == "fetch" && url && hash && ui_updates_hash_ok(hash) && !g_updates_dir.empty() &&

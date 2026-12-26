@@ -20,6 +20,7 @@ typedef struct {
     GtkWidget *webview;
     char *screenshot;
     gboolean testing;
+    gboolean failed;   // the page reported something other than PASS
     gboolean is_fullscreen;
 } LinuxHost;
 
@@ -30,6 +31,15 @@ static void on_title_changed(GObject *object, GParamSpec *pspec, gpointer user_d
     if (title && *title) {
         gtk_window_set_title(window, title);
     }
+}
+
+// window.open and target="_blank" open in the browser.
+static GtkWidget *on_create(WebKitWebView *view, WebKitNavigationAction *action, gpointer data) {
+    (void)view;
+    WebKitURIRequest *request = webkit_navigation_action_get_request(action);
+    const char *uri = request ? webkit_uri_request_get_uri(request) : NULL;
+    if (uri) gtk_show_uri_on_window(GTK_WINDOW(((LinuxHost *)data)->window), uri, GDK_CURRENT_TIME, NULL);
+    return NULL;
 }
 
 static gboolean on_load_failed(WebKitWebView *webview, WebKitLoadEvent load_event, gchar *failing_uri, GError *error, gpointer user_data) {
@@ -71,6 +81,7 @@ static void on_script_message_received(WebKitUserContentManager *manager, WebKit
         gboolean passed = strstr(json, "\"status\": \"PASS\"") != NULL;
         g_free(json);
         if (host->testing && host->screenshot) {
+            host->failed = !passed;
             webkit_web_view_get_snapshot(WEBKIT_WEB_VIEW(host->webview),
                                          WEBKIT_SNAPSHOT_REGION_FULL_DOCUMENT,
                                          WEBKIT_SNAPSHOT_OPTIONS_NONE,
@@ -248,6 +259,12 @@ static void on_update_request(WebKitURISchemeRequest *request, const char *op) {
         int ok = ui_updates_set_ready(&g_updates, query);
         if (ok) save_updates();
         answer_text(request, ok ? "" : "not an update bundle");
+        return;
+    }
+    if (strcmp(op, "clear") == 0) {
+        ui_updates_free(&g_updates);
+        save_updates();
+        answer_text(request, "");
         return;
     }
     if (strcmp(op, "apply") == 0) {
@@ -431,6 +448,7 @@ int main(int argc, char *argv[]) {
     gtk_container_add(GTK_CONTAINER(host.window), host.webview);
 
     g_signal_connect(host.webview, "notify::title", G_CALLBACK(on_title_changed), host.window);
+    g_signal_connect(host.webview, "create", G_CALLBACK(on_create), &host);
     g_signal_connect(host.webview, "load-failed", G_CALLBACK(on_load_failed), &host);
 
     webkit_web_view_load_uri(WEBKIT_WEB_VIEW(host.webview), url);
@@ -438,5 +456,5 @@ int main(int argc, char *argv[]) {
     gtk_widget_show_all(host.window);
     gtk_main();
 
-    return 0;
+    return host.failed ? 1 : 0;
 }

@@ -79,6 +79,9 @@ void uiw_on_message(int window, string text) {
             WebappCall_reject(&call, error.data);
             String_free(&error);
         }
+    } else if (strcmp(what, "start") == 0) {
+        // Another page in the window, or the same one again: what it asked for the close goes.
+        uiw_on_closed(window);
     } else if (strcmp(what, "emit") == 0) {
         *JsonValue event = JsonValue_get(doc.root, "event");
         if (event == null || event.kind != JString) { return; }
@@ -122,7 +125,7 @@ int uiw_on_close(int window) {
     return 1;
 }
 
-// The window closed.
+// The window closed, or shows another page.
 void uiw_on_closed(int window) {
     for (i in 0..webapp.intercepting.size) {
         if (webapp.intercepting.data[i] == window) { webapp.intercepting.remove(i); return; }

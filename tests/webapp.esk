@@ -209,6 +209,10 @@ int main() {
     invoke(34, "ui:window", "{\"op\":\"interceptClose\",\"on\":true}");
     uiw_test_clear();
     check(uiw_on_close(1) == 0 && logged("\"event\":\"ui:close-requested\",\"window\":1") && closes_asked == 2, "the page intercepts the close");
+    uiw_on_message(1, "{\"kind\":\"start\"}");
+    check(uiw_on_close(1) == 1, "a new page in the window closes again");
+    closes_asked = 2;
+    invoke(34, "ui:window", "{\"op\":\"interceptClose\",\"on\":true}");
     invoke(35, "ui:window", "{\"op\":\"destroy\"}");
     check(logged("close 1"), "the page closes its window");
     uiw_on_closed(1);
