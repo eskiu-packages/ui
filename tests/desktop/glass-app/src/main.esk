@@ -1,0 +1,75 @@
+// Elements of every kind over a native view (tests/desktop/glass.py): the view under them has
+// to show wherever they leave it clear.
+import <string>;
+import <ui>;
+
+void App() {
+    *Signal<int> stage = use_signal<int>(0);
+    *Signal<int> taps = use_signal<int>(0);
+    *Signal<int> level = use_signal<int>(40);
+    *Signal<bool> on = use_signal<bool>(true);
+    *Signal<bool> open = use_signal<bool>(false);
+    *Signal<bool> bare = use_signal<bool>(false);
+    *StringState name = use_string("Ada");
+    Column(Style{grow: 1, gap: 0, background: rgb(120, 0, 120)}) {
+        NativeView(Style{absolute: true, left: 0, top: 0, right: 0, bottom: 0, test_id: "stage"}, "stage",
+            void(string event, string payload) { stage.set(stage.get() + 1); });
+        if (!bare.get()) {
+            // The interface: a column that covers the stage and draws nothing itself.
+            Column(Style{absolute: true, left: 0, top: 0, right: 0, bottom: 0, gap: 12, padding: 24, align: AlignStart, test_id: "hud"}) {
+                TextWith(Style{test_id: "title", font_size: 28, font_weight: 700, color: rgb(255, 255, 255)}, "Over the stage");
+                TextWith(Style{test_id: "counts", color: rgb(255, 255, 255)}, textf("Stage %d, taps %d", stage.get(), taps.get()));
+                Row(Style{gap: 16}) {
+                    Image(Style{test_id: "logo", width: 72, height: 72}, "logo.png");
+                    Column(Style{test_id: "faded", width: 72, height: 72, background: rgb(255, 0, 0), opacity: 50}) {}
+                    Column(Style{test_id: "veil", width: 72, height: 72, background: rgba(0, 0, 0, 128), radius: 36}) {}
+                    Column(Style{test_id: "turned", width: 60, height: 60, background: rgb(255, 200, 0), rotate: 45}) {}
+                }
+                Column(Style{test_id: "panel", width: 320, padding: 20, gap: 12, radius: 28, shadow: 12, background: rgb(255, 255, 255)}) {
+                    TextWith(Style{color: rgb(20, 20, 30), font_weight: 600}, "A rounded panel");
+                    Row(Style{gap: 12, align: AlignCenter}) {
+                        ButtonWith(Style{test_id: "tap", padding: 10, radius: 10, background: rgb(79, 70, 229), color: rgb(255, 255, 255)}, "Tap")
+                            { taps.set(taps.get() + 1); }
+                        Button("Plain") { taps.set(taps.get() + 1); }
+                        Switch(Style{test_id: "switch"}, on.get(), void(bool value) { on.set(value); });
+                    }
+                    TextInput(Input{value: name.get(), placeholder: "Name", style: Style{test_id: "field"}}, void(string text) { name.set(text); });
+                }
+                Row(Style{gap: 12, align: AlignCenter}) {
+                    Slider(Style{test_id: "slider", width: 160, height: 32}, level.get(), 0, 100, void(int value) { level.set(value); });
+                    TextInput(Input{value: name.get(), style: Style{test_id: "clear-field", width: 140, padding: 8, radius: 8, background: rgba(0, 0, 0, 120),
+                        color: rgb(255, 255, 255)}}, void(string text) { name.set(text); });
+                }
+                Scroll(Style{test_id: "list", width: 200, height: 90}) {
+                    for (i in 0..20) { TextWith(Style{color: rgb(255, 255, 255)}, textf("Row %d", i)); }
+                }
+                ButtonWith(Style{test_id: "open", color: rgb(255, 255, 255)}, "Open a modal") { open.set(true); }
+            }
+            // On its own over the stage: its shadow and its corners are the window's to draw.
+            Pressable(Style{test_id: "badge", absolute: true, right: 40, top: 40, width: 120, height: 60, radius: 30, shadow: 10,
+                background: rgb(255, 255, 255)}, void() { taps.set(taps.get() + 1); }) {}
+        }
+        // Over other elements, away from the stage's color: a yellow card with a round one and a
+        // clear one on it, before a gradient with a clear one.
+        Column(Style{test_id: "card", absolute: true, right: 40, top: 160, width: 160, height: 100, background: rgb(255, 200, 0)}) {}
+        Column(Style{test_id: "round", absolute: true, right: 120, top: 170, width: 60, height: 60, radius: 30, background: rgb(0, 0, 255)}) {}
+        Pressable(Style{test_id: "target", absolute: true, right: 50, top: 170, width: 60, height: 60}, void() { taps.set(taps.get() + 1); }) {}
+        Column(Style{test_id: "shade", absolute: true, right: 40, top: 280, width: 160, height: 100, background: rgb(255, 0, 0), gradient: rgb(0, 0, 255)}) {
+            Column(Style{test_id: "on-shade", width: 160, height: 100}) { TextWith(Style{color: rgb(255, 255, 255)}, "On a gradient"); }
+        }
+        Column(Style{test_id: "bar", absolute: true, left: 0, right: 0, bottom: 0, height: 40, background: rgb(10, 10, 10)}) {
+            ButtonWith(Style{test_id: "bare", color: rgb(255, 255, 255)}, "Bare") { bare.set(!bare.get()); }
+        }
+        Modal(open.get(), void() { open.set(false); }) {
+            Column(Style{grow: 1, justify: JustifyCenter, align: AlignCenter}) {
+                Column(Style{test_id: "sheet", padding: 24, radius: 16, background: rgb(255, 255, 255)}) {
+                    Text("A modal");
+                    ButtonWith(Style{test_id: "sheet-close", color: rgb(79, 70, 229)}, "Close") { open.set(false); }
+                }
+            }
+        }
+    }
+}
+
+void ui_app_start(int which) { ui_mount() { App(); } }
+void ui_app_stop() {}

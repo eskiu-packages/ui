@@ -31,6 +31,8 @@ case "$HOST" in macos|linux|windows)
     started=$(date +%s)
     python3 tools/conformance.py --host-only "$HOST"
     echo "conformance run: $(( $(date +%s) - started )) s"
+    # Elements over a native view: it shows wherever they leave it clear.
+    [ "$HOST" = linux ] || python3 tests/desktop/glass.py "$HOST"
     # Asset updates on the native host: a bundle downloaded, used at the next start, a bad one
     # refused.
     started=$(date +%s)
