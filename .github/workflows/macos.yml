@@ -93,4 +93,5 @@ jobs:
             examples/*/build/ui/agent/*.log
             examples/*/build/ui/macos/app.log
             build/agent-macos
+            build/glass-*.png
           if-no-files-found: ignore

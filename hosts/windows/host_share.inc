@@ -210,9 +210,11 @@ static bool show(HWND window, const std::wstring &name, const std::wstring &shar
     title = name.empty() ? L"Share" : name;
     text = shared;
     url = link;
-    if (FAILED(interop->ShowShareUIForWindow(window))) return false;
+    // Set before the call: the broker may ask from its thread before it returns.
     stage = 1;
-    return true;
+    if (SUCCEEDED(interop->ShowShareUIForWindow(window))) return true;
+    stage = 0;
+    return false;
 }
 
 }  // namespace uishare

@@ -101,7 +101,8 @@ def main():
         expect("the panel", color("panel", 0.97, 0.5), (255, 255, 255))
         expect("a badge of its own", color("badge", 0.5, 0.5), (255, 255, 255))
         expect("a field's veil", color("clear-field", 0.9, 0.5), (0, 106, 0), BLEND)
-        expect("an opaque bar", color("bar", 0.1, 0.5), (10, 10, 10))
+        # Above its button, whose bezel is white on macOS 15.
+        expect("an opaque bar", color("bar", 0.1, 0.05), (10, 10, 10))
         expect("a round element on another", color("round", 0.5, 0.5), (0, 0, 255), BLEND)
         expect("outside its corner, the other", color("round", 0.03, 0.03), (255, 200, 0), BLEND)
         expect("a clear element on another", color("target", 0.5, 0.5), (255, 200, 0), BLEND)
