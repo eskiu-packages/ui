@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
 ### Added
 
 - `Style.hue` (degrees) and `Style.saturation` (percent, 100 as it is) recolor an `Image`: one
@@ -70,7 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   still animating stays as set; the running animation went on and overrode it (an element
   reused during a fade out ended invisible). Two background fades no longer run at once.
 
-## [0.8.1] - 2026-12-23
+## [0.8.1]
 
 ### Added
 
