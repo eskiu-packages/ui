@@ -107,6 +107,17 @@ static gboolean uiw_scheme_known(const char *url) {
     return known;
 }
 
+// Opens a link in the system's browser, mail or phone program. No other scheme: the page, or
+// another site in one of its frames, could open a file or any installed handler.
+static void open_outside(UiwWindow *w, const char *uri) {
+    static const char *const schemes[] = {"http:", "https:", "mailto:", "tel:"};
+    for (guint i = 0; i < G_N_ELEMENTS(schemes); i++)
+        if (g_ascii_strncasecmp(uri, schemes[i], strlen(schemes[i])) == 0) {
+            gtk_show_uri_on_window(GTK_WINDOW(w->window), uri, GDK_CURRENT_TIME, NULL);
+            return;
+        }
+}
+
 // The page stays on the app's origin (its schemes, or the URL the window opened): a link
 // elsewhere opens in the browser, so no other site gets the bridge.
 static gboolean on_decide(WebKitWebView *view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type, gpointer data) {
@@ -118,7 +129,7 @@ static gboolean on_decide(WebKitWebView *view, WebKitPolicyDecision *decision, W
     gboolean inside = uiw_scheme_known(uri) || strcmp(origin, w->origin) == 0;
     g_free(origin);
     if (inside) return FALSE;
-    gtk_show_uri_on_window(GTK_WINDOW(w->window), uri, GDK_CURRENT_TIME, NULL);
+    open_outside(w, uri);
     webkit_policy_decision_ignore(decision);
     return TRUE;
 }
@@ -154,7 +165,7 @@ static gboolean on_load_failed(WebKitWebView *view, WebKitLoadEvent event, gchar
 static GtkWidget *on_create(WebKitWebView *view, WebKitNavigationAction *action, gpointer data) {
     WebKitURIRequest *request = webkit_navigation_action_get_request(action);
     const char *uri = request ? webkit_uri_request_get_uri(request) : NULL;
-    if (uri) gtk_show_uri_on_window(GTK_WINDOW(((UiwWindow *)data)->window), uri, GDK_CURRENT_TIME, NULL);
+    if (uri) open_outside(data, uri);
     return NULL;
 }
 

@@ -65,6 +65,13 @@ static void uiwStop(void) {
 @property(copy) NSString *origin;
 @end
 
+// Opens a link in the system's browser, mail or phone program. No other scheme: the page, or
+// another site in one of its frames, could open a file (a program) or any installed handler.
+static void uiwOpenOutside(NSURL *url) {
+    if ([@[@"http", @"https", @"mailto", @"tel"] containsObject:url.scheme.lowercaseString ?: @""])
+        [NSWorkspace.sharedWorkspace openURL:url];
+}
+
 // "scheme://host:port" of a URL, lowercased.
 static NSString *uiwOrigin(NSURL *url) {
     if (!url.scheme) return @"";
@@ -130,7 +137,7 @@ static NSString *uiwOrigin(NSURL *url) {
     NSString *scheme = url.scheme.lowercaseString ?: @"";
     BOOL inside = !action.targetFrame.isMainFrame || [gSchemes containsObject:scheme] || [scheme isEqualToString:@"about"]
         || [scheme isEqualToString:@"blob"] || [scheme isEqualToString:@"data"] || [uiwOrigin(url) isEqualToString:self.origin];
-    if (!inside && url) [NSWorkspace.sharedWorkspace openURL:url];
+    if (!inside) uiwOpenOutside(url);
     decide(inside ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
@@ -138,7 +145,7 @@ static NSString *uiwOrigin(NSURL *url) {
 - (WKWebView *)webView:(WKWebView *)web createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
    forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
     NSURL *url = action.request.URL;
-    if (url) [NSWorkspace.sharedWorkspace openURL:url];
+    uiwOpenOutside(url);
     return nil;
 }
 

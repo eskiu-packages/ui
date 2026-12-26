@@ -26,6 +26,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Web apps on Windows, macOS and Linux: a link opens outside the app only with `http`, `https`,
+  `mailto` or `tel`. The page, or another site in an iframe, could open any scheme the system
+  has a handler for, on Windows a program through `file:`.
+- Web apps on Windows: a window closed before the WebView2 runtime starts no longer crashes the
+  program, the page gets the keyboard back when its window does, and a large file asked for
+  whole is read as it is sent, not all into memory.
 - On Windows a font file of the app loads with a family name over 31 characters, and two files
   of one family (its weights) are two fonts; they fell back to the system's.
 - `<ui/webapp>` on macOS: a page of another site in an `<iframe>` could call the program's

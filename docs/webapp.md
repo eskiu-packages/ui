@@ -248,7 +248,9 @@ the program calls `__ESKIU__.receive({"kind": "reply", "id", "ok", "value" | "er
 A window's page stays on its own origin: the program's schemes, or the origin of the URL it
 opened (a dev server's). A link or a redirect anywhere else opens in the system's browser,
 and a link to a new window (`target="_blank"`, `window.open`) does too, so no other site
-runs with the bridge. An `<iframe>` of another site shows on macOS and Windows, without the
+runs with the bridge. Only `http`, `https`, `mailto` and `tel` links open outside; any other
+scheme (`file:`, another program's) is refused, and a command of the program can open it. An
+`<iframe>` of another site shows on macOS and Windows, without the
 bridge; on Linux it opens in the browser, since WebKitGTK gives every frame the bridge's
 channel. There is no allowlist of commands per page as Tauri's capabilities
 have: every page of the app can run every command, and a `webapp_protocol_dir(scheme, "/")`

@@ -65,7 +65,7 @@ static HWND g_messages;
 static HMODULE g_loader;
 static ICoreWebView2Environment *g_environment;
 static bool g_environment_started;
-static std::vector<UiwWindow *> g_waiting;
+static std::vector<int> g_waiting;
 // The scheme requests being answered, by id.
 static std::map<int64_t, ICoreWebView2WebResourceRequestedEventArgs *> g_requests;
 static int64_t g_next_request;
@@ -171,6 +171,16 @@ static bool inside(UiwWindow *w, const std::string &url) {
     for (const std::string &scheme : g_schemes)
         if (origin == "https://" + scheme + ".localhost") return true;
     return false;
+}
+
+// Opens a link in the system's browser, mail or phone program. No other scheme: the page, or
+// another site in one of its frames, could open a file (a program) or any installed handler.
+static void open_outside(const wchar_t *uri) {
+    for (const wchar_t *scheme : {L"http:", L"https:", L"mailto:", L"tel:"})
+        if (_wcsnicmp(uri, scheme, wcslen(scheme)) == 0) {
+            ShellExecuteW(NULL, L"open", uri, NULL, NULL, SW_SHOWNORMAL);
+            return;
+        }
 }
 
 // ---- The program's schemes ----
@@ -286,7 +296,7 @@ static void attach(UiwWindow *w) {
                             LPWSTR uri = NULL;
                             if (w && SUCCEEDED(args->get_Uri(&uri)) && uri) {
                                 if (!inside(w, narrow(uri))) {
-                                    ShellExecuteW(NULL, L"open", uri, NULL, NULL, SW_SHOWNORMAL);
+                                    open_outside(uri);
                                     args->put_Cancel(TRUE);
                                 }
                                 CoTaskMemFree(uri);
@@ -301,7 +311,7 @@ static void attach(UiwWindow *w) {
                         [](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
                             LPWSTR uri = NULL;
                             if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
-                                ShellExecuteW(NULL, L"open", uri, NULL, NULL, SW_SHOWNORMAL);
+                                open_outside(uri);
                                 CoTaskMemFree(uri);
                             }
                             args->put_Handled(TRUE);
@@ -364,8 +374,9 @@ static void start_environment(void) {
                 }
                 g_environment = environment;
                 environment->AddRef();
-                for (UiwWindow *w : g_waiting)
-                    if (find(w->id)) attach(w);
+                // One closed before the runtime started is gone.
+                for (int id : g_waiting)
+                    if (UiwWindow *w = find(id)) attach(w);
                 g_waiting.clear();
                 return S_OK;
             }));
@@ -379,6 +390,14 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
     switch (message) {
     case WM_SIZE:
         if (w) fit(w);
+        return 0;
+    case WM_SETFOCUS:
+        // Back from another window: the keyboard goes to the page.
+        if (w && w->controller) w->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+        return 0;
+    case WM_MOVE:
+        // The page's own popups (a select's list) follow the window.
+        if (w && w->controller) w->controller->NotifyParentWindowPositionChanged();
         return 0;
     case WM_GETMINMAXINFO:
         if (w && (w->min_width > 0 || w->min_height > 0)) {
@@ -528,7 +547,7 @@ int uiw_window_open(const char *title, const char *url, int width, int height, i
     if (flags & 2) set_fullscreen(w, true);
     if (g_environment) attach(w);
     else {
-        g_waiting.push_back(w);
+        g_waiting.push_back(w->id);
         start_environment();
     }
     return w->id;
@@ -627,7 +646,13 @@ void uiw_respond(int64_t request, int status, const char *headers, const char *f
     if (it == g_requests.end() || !g_environment) return;
     ICoreWebView2WebResourceRequestedEventArgs *args = it->second;
     std::vector<uint8_t> body;
-    if (file && length > 0) {
+    IStream *stream = NULL;
+    // A whole file is read as the page takes it, a range of one now (the page asks by chunks).
+    WIN32_FILE_ATTRIBUTE_DATA info;
+    if (file && length > 0 && offset == 0 && GetFileAttributesExW(widen(file).c_str(), GetFileExInfoStandard, &info) &&
+        (int64_t)(((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow) == length)
+        SHCreateStreamOnFileEx(widen(file).c_str(), STGM_READ | STGM_SHARE_DENY_NONE, 0, FALSE, NULL, &stream);
+    if (!stream && file && length > 0) {
         HANDLE handle = CreateFileW(widen(file).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
                                     FILE_ATTRIBUTE_NORMAL, NULL);
         if (handle != INVALID_HANDLE_VALUE) {
@@ -643,7 +668,7 @@ void uiw_respond(int64_t request, int status, const char *headers, const char *f
             body.resize(done);
             CloseHandle(handle);
         }
-    } else if (data && length > 0) {
+    } else if (!stream && data && length > 0) {
         body.assign(data, data + length);
     }
     std::wstring header_text = widen(headers);
@@ -652,7 +677,7 @@ void uiw_respond(int64_t request, int status, const char *headers, const char *f
         if (c == L'\n') crlf += L"\r\n";
         else crlf += c;
     }
-    IStream *stream = SHCreateMemStream(body.empty() ? NULL : body.data(), (UINT)body.size());
+    if (!stream) stream = SHCreateMemStream(body.empty() ? NULL : body.data(), (UINT)body.size());
     ICoreWebView2WebResourceResponse *response = NULL;
     if (SUCCEEDED(g_environment->CreateWebResourceResponse(stream, status, reason(status), crlf.c_str(), &response)) && response) {
         args->put_Response(response);
