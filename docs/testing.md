@@ -183,7 +183,7 @@ desktop hosts' own runs build `tests/conformance` with the driver (`UI_TEST=1`) 
 with `UI_CONFORMANCE=1`: the host drives the scene with its toolkit's input, reads the roles
 from its accessibility API (AppKit's, GTK's, MSAA's) and prints its report;
 `python3 tools/conformance.py --host-only macos` runs only that, as CI does after `ui test`.
-`tests/desktop/updates.py HOST` checks asset updates on a desktop host. On Linux every frame the tests check matches
+`tests/desktop/glass.py HOST` (macOS, Windows) reads the colors of a screenshot where elements lie over a native view. `tests/desktop/updates.py HOST` checks asset updates on a desktop host. On Linux every frame the tests check matches
 within the point with no exception: the text and the controls are measured by GTK in the
 system's font, and the frames that depend on them are the `_` sizes of the tests, as on the
 other hosts.

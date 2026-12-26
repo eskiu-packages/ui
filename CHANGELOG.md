@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sprite or icon in several colors, keeping how light each color is. The same matrix over the
   image's sRGB channels on every host (iOS, Android, macOS, Windows, Linux, web).
 
+- On Windows, views over a native view (a scene, a camera, a video) compose with it: a text
+  without a background, a picture's clear parts, round corners, shadows and translucent colors
+  show the native view, where a rectangle of the window's color covered it. A click on a clear
+  part reaches the native view. Elements over others and over a gradient compose the same way.
+
 ### Changed
 
 - `ui serve` does not look inside folders named `build`, at any depth of `src`, `native`, `hosts`
@@ -19,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- On Windows a font file of the app loads with a family name over 31 characters, and two files
+  of one family (its weights) are two fonts; they fell back to the system's.
 - `<ui/webapp>` on macOS: a page of another site in an `<iframe>` could call the program's
   commands.
 - `<ui/webapp>`: a window whose page asked `onCloseRequested` closes again after it goes to

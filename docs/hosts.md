@@ -363,6 +363,14 @@ other hosts' to the point.
   translation, background color) and the screens' slides are the host's, on its clock; drags,
   long presses and hover come from the mouse (captured past 6 px); the network is WinHTTP on a
   thread; storage is `%APPDATA%\NAME`; the clipboard is the system's.
+- **Over other views.** A child window is opaque, so the topmost views over a native view, over
+  another element or over a gradient become layered windows (`hosts/windows/host_glass.inc`):
+  the host draws each with all that is in it into a bitmap with alpha, and the compositor puts
+  it over the rest, whatever presents there. The controls inside stay and take the pointer, the
+  keyboard, the focus and accessibility; a clear pixel lets the click through. Only what changed
+  is drawn again. A view with an opaque background and no radius stays a plain window. `blur`
+  shows its background without the blur there, and a view that holds a native view of its own
+  over another one stays opaque.
 - **Share.** The system's share sheet (`IDataTransferManagerInterop`, Windows 10 and later),
   with the app's name as its title, the text (and the URL after it) as text and the URL as a
   web link. The WinRT interfaces are declared in `hosts/windows/host_share.inc` and combase's
