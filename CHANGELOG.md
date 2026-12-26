@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ui agent HOST --stop` right after an edit left the build that `ui serve` had started: it
+  could finish over the next session's build, and the next `ui agent` waited two minutes for an
+  app that was not the current one.
 - `ui agent ios`: screenshots work on a folding iPhone's simulator, which has two displays.
 - iOS: a `Slider` with no width closed the app where nothing limited it, such as in an absolute
   box on the first frame, before the window has its size. It is 160 points wide there, as on macOS.
