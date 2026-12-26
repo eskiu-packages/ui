@@ -58,6 +58,13 @@ void App() {
                 else { ButtonWith(Style{test_id: "push"}, "Push") { router.push("/next"); } }
             });
         }
+        // A slider with no width where nothing limits it: absolute, in a box with no size of its
+        // own (as the window is on iOS's first frame).
+        Column(Style{absolute: true, left: 8, bottom: 0}) {
+            Column(Style{absolute: true, left: 0, bottom: 0}) {
+                Slider(Style{test_id: "loose"}, 40, 0, 100, void(int value) {});
+            }
+        }
         Scroll(Style{test_id: "list", grow: 1}) {
             for (i in 0..60) { Number("", "Row ", i); }
         }

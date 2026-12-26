@@ -124,6 +124,11 @@ static YGSize measure(YGNodeConstRef yoga, float width, YGMeasureMode widthMode,
     }
     // A text view's width is its text's: as wide as a field at least.
     if ([node.view isKindOfClass:UITextView.class] && widthMode == YGMeasureModeUndefined) size.width = std::max<CGFloat>(size.width, 120);
+    // A slider is as wide as it is told: with nothing to limit it, as wide as macOS's. No view
+    // is wider or taller than any screen: UIKit throws on a frame that is not a number.
+    if ([node.view isKindOfClass:UISlider.class] && widthMode == YGMeasureModeUndefined) size.width = 160;
+    if (!(size.width < 1e7)) size.width = widthMode == YGMeasureModeUndefined ? 0 : width;
+    if (!(size.height < 1e7)) size.height = heightMode == YGMeasureModeUndefined ? 0 : height;
     return {static_cast<float>(size.width), static_cast<float>(size.height)};
 }
 

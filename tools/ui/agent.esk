@@ -245,6 +245,15 @@ void agent_browser(Project* p) {
     }
     string value = env_get("UI_AGENT_CDP_PORT");
     agent_cdp_port = value != null && value[0] != 0 ? atoi(value) : 9333;
+    // Another project's browser may have the port, and would answer for this one.
+    if (value == null || value[0] == 0) {
+        for (i in 0..50) {
+            int fd = net_tcp_connect("127.0.0.1", (uint16)agent_cdp_port);
+            if (fd < 0) { break; }
+            net_close(fd);
+            agent_cdp_port++;
+        }
+    }
     int w = 0;
     int h = 0;
     agent_web_window(&w, &h);

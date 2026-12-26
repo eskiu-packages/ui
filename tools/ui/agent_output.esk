@@ -152,7 +152,15 @@ string agent_screenshot(Project* p, string file) {
     }
     String command;
     defer String_free(&command);
-    if (strcmp(agent_host, "ios") == 0) { String_appendf(&command, "xcrun simctl io booted screenshot %s > /dev/null 2>&1", agent_quote(file)); }
+    if (strcmp(agent_host, "ios") == 0) {
+        // A folding iPhone has two displays, and simctl wants one named: the one that is on,
+        // whose picture is the larger file (the other is all one color).
+        String_appendf(&command, "f=%s; said=$(xcrun simctl io booted screenshot \"$f\" 2>&1) && exit 0; best=0; "
+            "for d in $(echo \"$said\" | sed -n 's/^ *--display=\\([0-9]*\\) .*/\\1/p'); do "
+            "xcrun simctl io booted screenshot --type=png --display=$d \"$f.$d\" > /dev/null 2>&1 || continue; "
+            "size=$(wc -c < \"$f.$d\"); if [ $size -gt $best ]; then best=$size; mv -f \"$f.$d\" \"$f\"; else rm -f \"$f.$d\"; fi; "
+            "done; [ $best -gt 0 ]", agent_quote(file));
+    }
     else { String_appendf(&command, "%s exec-out screencap -p > %s", agent_quote(adb()), agent_quote(file)); }
     ProcessResult result;
     defer ProcessResult_free(&result);

@@ -26,6 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ui agent ios`: screenshots work on a folding iPhone's simulator, which has two displays.
+- iOS: a `Slider` with no width closed the app where nothing limited it, such as in an absolute
+  box on the first frame, before the window has its size. It is 160 points wide there, as on macOS.
+- `ui agent web` in two projects at once: each has its own browser. The second one took its
+  screenshots from the first one's page.
 - Web apps on Windows, macOS and Linux: a link opens outside the app only with `http`, `https`,
   `mailto` or `tel`. The page, or another site in an iframe, could open any scheme the system
   has a handler for, on Windows a program through `file:`.
