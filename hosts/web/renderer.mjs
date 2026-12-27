@@ -11,6 +11,8 @@ import {aria, setRole, menuItemRole, disabledAbove, applyDisabled, setMultiline,
   TEXT_ALIGN, applyPadding, maxLines, watchImage} from './access.mjs';
 import {styleProp, accent, clips, dropImageColor, layoutMotion, appear} from './style.mjs';
 export {applyLocale} from './access.mjs';
+import {createRing, frameOf, reveal, RING_CSS} from './input.mjs';
+export {startInput} from './input.mjs';
 import {createUpdates} from './updates.mjs';
 
 // Style.font: a font file loaded once as its own family, with the system font behind it while
@@ -130,6 +132,8 @@ export function createHost(root, dispatch, views = {}) {
   const nodes = new Map();
   // The prerendered elements by node id while the first commit adopts them.
   let adopting = null;
+  // The elements this commit's scrolls move to (command 14).
+  const reveals = [];
   // The input the app focused in this commit (prop 3).
   let wantsFocus = 0;
   // A native view's instance by node id.
@@ -259,7 +263,7 @@ export function createHost(root, dispatch, views = {}) {
   if (document.head && !document.getElementById('ui-spinner-css')) {
     const style = document.createElement('style');
     style.id = 'ui-spinner-css';
-    style.textContent = SPINNER_CSS;
+    style.textContent = SPINNER_CSS + RING_CSS;
     document.head.appendChild(style);
   }
   // The innermost element matching `selector` that listens, from the event's target up: a
@@ -275,6 +279,7 @@ export function createHost(root, dispatch, views = {}) {
   const modals = [];
   const trap = focusTrap();
   const motion = layoutMotion(nodes, EASINGS);
+  const ring = createRing(announce);
   if (typeof document.addEventListener === 'function') {
     document.addEventListener('keydown', event => {
       const modal = modals.at(-1);
@@ -387,7 +392,7 @@ export function createHost(root, dispatch, views = {}) {
     const container = CONTAINERS.has(kindOf(node));
     const px = v => v ? `${v}px` : '';
     const s = node.style;
-    if (styleProp(node, code, value)) return;
+    if (styleProp(node, code, value) || ring.prop(node, code, value, cssColor)) return;
     switch (code) {
       case 1: if (container) s.gap = `${value}px`; break;
       case 2: case 73: case 74: case 75: case 76:
@@ -624,6 +629,8 @@ export function createHost(root, dispatch, views = {}) {
     }
     else if (c.command === 3) navigate(c.strings);
     else if (c.command === 12) update(c);
+    // Once the commit is applied: the element may be new.
+    else if (c.command === 14) reveals.push(c.strings);
   }
   const update = createUpdates(dispatch, () => base());
   // The page's URL follows the app's first Navigator: routes are paths under the page's
@@ -698,6 +705,7 @@ export function createHost(root, dispatch, views = {}) {
   const self = {
     nodes,
     command,
+    frameOf: id => frameOf(nodes.get(id)),
     route,
     prerender: null,
     apply(mutation) { pending.push(mutation); },
@@ -754,8 +762,10 @@ export function createHost(root, dispatch, views = {}) {
       adopting = null;
       motion.play();
       for (const modal of modals) if (modal.isConnected) appear(modal);
+      ring.settle(wantsFocus !== 0);
       if ((modals.length || trap.active) && typeof document.body !== 'undefined') trap.update(modals);
       if (wantsFocus) { nodes.get(wantsFocus)?.focus(); wantsFocus = 0; }
+      for (const [id, margin] of reveals.splice(0)) reveal(nodes.get(Number(id)), Number(margin));
       if (layouts.size) reportLayouts();
       if (!splashHeld) hideSplash();
     }

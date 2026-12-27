@@ -78,6 +78,7 @@ async function carry(app, host, d) {
   if (d.host === 'hello' || d.host === 'clock') {
     if (d.virtual && !virtual) { virtual = true; caret(true); adopt(app); }
     now = d.now;
+    globalThis.uiVirtualClock = Boolean(d.virtual);
     if (!d.virtual && virtual) { virtual = false; caret(false); release(); }
     else seek(d.settle);
     return '';

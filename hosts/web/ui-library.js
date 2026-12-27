@@ -57,6 +57,13 @@ mergeInto(LibraryManager.library, {
     clearTimeout(timers.get(token)); clearInterval(timers.get(token));
     timers.delete(token);
   },
+  // Where an element is, for the focus navigation.
+  ui_host_frame_of: function(id, x, y, width, height) {
+    const host = Module['uiHost'];
+    const [state, ...frame] = host.frameOf ? host.frameOf(id) : [0, 0, 0, 0, 0];
+    [x, y, width, height].forEach((at, i) => { HEAP32[at >> 2] = frame[i]; });
+    return state;
+  },
   // The display clock for use_frame: requestAnimationFrame while it is on.
   // The web serves the assets by URL: no paths (ui_asset_path is null).
   ui_host_asset_path: function(name) { return 0; },

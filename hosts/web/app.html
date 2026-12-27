@@ -34,7 +34,7 @@
 {{splash}}<script type="module">
   // The page `ui build web` makes for an app: the app fills the window.
   import createApp from './app.mjs';
-  import {createHost, uiDispatch, withStrings, applyLocale} from './renderer.mjs';
+  import {createHost, uiDispatch, withStrings, applyLocale, startInput} from './renderer.mjs';
   import {createFrameScheduler} from './scheduler.mjs';
   import {setupNative} from './native.mjs';
   const root = document.querySelector('#app');
@@ -71,6 +71,7 @@
   // A dev build's driver starts first: when the app fails as it starts (a runtime check), the
   // agent still gets an answer, with the runtime's message.
 {{driver}}{{reload}}  app._ui_start(0);
+  startInput(app);
   // The system: dark mode and reduced motion from media queries, the language from the browser.
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const still = matchMedia('(prefers-reduced-motion: reduce)');

@@ -20,10 +20,10 @@ subprocess.run([compiler, str(HERE / "tests/harness/app.esk"), "--target", "wasm
                 "_ui_dispatch_focus,_ui_dispatch_toggle,_ui_dispatch_scroll,_ui_dispatch_alert,_ui_dispatch_refresh,"
                 "_ui_report_back,"
                 "_ui_report_link,_ui_report_window,_ui_tick,_ui_stop,"
-                "_ui_conformance_log,_ui_dispatch_native,_ui_dispatch_view,_ui_dispatch_route,_ui_dispatch_layout,_ui_dispatch_timer,_ui_dispatch_frame,_ui_dispatch_hover,_ui_dispatch_long_press,_ui_dispatch_value,_ui_report_appearance,_ui_report_accessibility,_ui_report_locale,_ui_dispatch_answer,_ui_dispatch_fetch,_ui_dispatch_pan,_malloc,_free",
+                "_ui_conformance_log,_ui_dispatch_native,_ui_dispatch_view,_ui_dispatch_route,_ui_dispatch_layout,_ui_dispatch_timer,_ui_dispatch_frame,_ui_dispatch_hover,_ui_dispatch_long_press,_ui_dispatch_value,_ui_report_appearance,_ui_report_accessibility,_ui_report_locale,_ui_dispatch_answer,_ui_dispatch_fetch,_ui_dispatch_pan,_ui_dispatch_gamepad,_ui_dispatch_gamepad_button,_ui_dispatch_gamepad_axes,_ui_dispatch_input_kind,_ui_dispatch_key,_malloc,_free",
                 "--link-arg=-sEXPORTED_RUNTIME_METHODS=UTF8ToString,ccall,stringToUTF8,lengthBytesUTF8"], check=True)
 # The renderer (hosts/web) and the test pages (tests/harness/web) side by side.
-for filename in ("renderer.mjs", "scheduler.mjs", "access.mjs", "style.mjs", "updates.mjs"):
+for filename in ("renderer.mjs", "scheduler.mjs", "access.mjs", "style.mjs", "input.mjs", "updates.mjs"):
     shutil.copyfile(HERE / "hosts/web" / filename, BUILD / filename)
 for filename in ("index.html", "benchmark.mjs", "platform-test.mjs", "conformance.mjs"):
     shutil.copyfile(HERE / "tests/harness/web" / filename, BUILD / filename)
@@ -31,10 +31,10 @@ for asset in (HERE / "tests/harness/assets").iterdir():
     shutil.copyfile(asset, BUILD / asset.name)
 # Every example is in this module; an app built by tools/ui carries only its own code.
 # The test module holds every example and the whole kit; an app carries only what it uses.
-# 256 KiB: the C++ exception runtime and the rollback code are about 27 KB of it; 0.3.0
+# 272 KiB: the C++ exception runtime and the rollback code are about 27 KB of it; 0.3.0
 # added display frames, motions, gradients and long presses, 0.7 the kit's accessibility,
-# words and themes (about 250 KB with Eskiu 0.16/0.17). This local guard catches a jump; the
+# words and themes, 0.10 gamepads and the focus navigation (about 261 KB). This local guard catches a jump; the
 # sizes CI holds every app to are the counter's and the kit gallery's in tools/budgets.toml.
-if (BUILD / "app.wasm").stat().st_size > 256 * 1024:
-    raise SystemExit("test wasm budget exceeded (256 KiB)")
+if (BUILD / "app.wasm").stat().st_size > 272 * 1024:
+    raise SystemExit("test wasm budget exceeded (272 KiB)")
 print("Built:", BUILD, "wasm bytes:", (BUILD / "app.wasm").stat().st_size)
