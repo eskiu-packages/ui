@@ -336,3 +336,4 @@ void _ui_driver_shutdown() {
 import "_driver/nodes.esk";
 import "_driver/requests.esk";
 import "_driver/gestures.esk";
+import "_driver/pad.esk";

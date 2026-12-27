@@ -1,0 +1,88 @@
+// core/_driver/pad.esk: the gamepad ops of `ui agent` and `ui test`, a simulated pad the core
+// treats as a real one, and `focus` (part of driver.esk, which imports it in order after
+// gestures.esk).
+
+// A button by its name ("south", or "PadSouth"), -1 for none (internal).
+int _ui_driver_pad_button(string name) {
+    if (name == null) { return -1; }
+    static string[16] names = {"south", "east", "west", "north", "l1", "r1", "l2", "r2", "l3", "r3",
+        "up", "down", "left", "right", "menu", "view"};
+    String low;
+    defer String_free(&low);
+    for (int i = strncmp(name, "Pad", 3) == 0 ? 3 : 0; name[i] != 0; i++) {
+        char c = name[i];
+        String_push(&low, c >= 'A' && c <= 'Z' ? (char)(c + 32) : c);
+    }
+    if (low.len == 0) { return -1; }
+    for (i in 0..16) { if (strcmp(names[i], low.data) == 0) { return i; } }
+    return -1;
+}
+
+// A PadKind by its name, PadNone for none (internal).
+int _ui_driver_pad_kind(string name) {
+    if (name == null || strcmp(name, "generic") == 0) { return PadGeneric; }
+    if (strcmp(name, "xbox") == 0) { return PadXbox; }
+    if (strcmp(name, "playstation") == 0) { return PadPlayStation; }
+    if (strcmp(name, "nintendo") == 0) { return PadNintendo; }
+    if (strcmp(name, "quest") == 0) { return PadQuest; }
+    return PadNone;
+}
+
+// The simulated pad's axes with one of them changed; it connects first when it is not
+// (internal).
+bool _ui_driver_pad_axes(string action, string side, float x, float y) {
+    bool left = side != null && strcmp(side, "left") == 0;
+    if (!left && (side == null || strcmp(side, "right") != 0)) { return false; }
+    if (_ui_pad(kDriverPad) == null) { ui_event_gamepad(kDriverPad, PadGeneric, true); }
+    _UiPad pad = *_ui_pad(kDriverPad);
+    if (strcmp(action, "stick") == 0) {
+        if (left) { pad.lx = x; pad.ly = y; } else { pad.rx = x; pad.ry = y; }
+    } else if (left) { pad.lt = x; } else { pad.rt = x; }
+    ui_event_gamepad_axes(kDriverPad, pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt);
+    return true;
+}
+
+// `pad connect KIND`, `pad disconnect`, `pad press|down|up BUTTON`, `pad stick left|right X Y`
+// and `pad trigger left|right V` (internal).
+string _ui_driver_pad(string action, string name, float x, float y) {
+    if (action == null) { action = ""; }
+    string wrong = null;
+    if (strcmp(action, "connect") == 0) {
+        int kind = _ui_driver_pad_kind(name);
+        if (kind == PadNone) { wrong = "pad connect takes generic, xbox, playstation, nintendo or quest"; }
+        else { ui_event_gamepad(kDriverPad, kind, true); }
+    } else if (strcmp(action, "disconnect") == 0) {
+        ui_event_gamepad(kDriverPad, PadNone, false);
+    } else if (strcmp(action, "press") == 0 || strcmp(action, "down") == 0 || strcmp(action, "up") == 0) {
+        int button = _ui_driver_pad_button(name);
+        if (button < 0) {
+            wrong = "a button is south, east, west, north, l1, r1, l2, r2, l3, r3, up, down, left, right, menu or view";
+        } else {
+            if (strcmp(action, "up") != 0) { ui_event_gamepad_button(kDriverPad, button, true); _ui_driver_flush(); }
+            if (strcmp(action, "down") != 0) { ui_event_gamepad_button(kDriverPad, button, false); }
+        }
+    } else if (strcmp(action, "stick") == 0 || strcmp(action, "trigger") == 0) {
+        if (!_ui_driver_pad_axes(action, name, x, y)) { wrong = "pad stick and pad trigger take left or right"; }
+    } else { wrong = "pad takes connect, disconnect, press, down, up, stick or trigger"; }
+    if (wrong != null) { return _ui_driver_error("pad", wrong); }
+    _ui_driver_flush();
+    *Gamepad pad = &_ui_pads.shown;
+    _ui_driver_begin("pad");
+    String_appendf(&_ui_drv.out, ", \"connected\": %s, \"down\": %d}", pad.connected ? "true" : "false", pad.down);
+    return _ui_drv.out.data;
+}
+
+// The focused element, whether the navigation is on and whether the focus shows (internal).
+string _ui_driver_focus() {
+    _ui_driver_begin("focus");
+    String_appendf(&_ui_drv.out, ", \"active\": %s, \"visible\": %s", _ui_nav_active() ? "true" : "false",
+        _ui_nav_visible() ? "true" : "false");
+    *Node node = _ui_nav_active() ? _ui_nav_node(_ui_nav.node, _ui_nav.gen) : null;
+    if (node != null) {
+        String_append(&_ui_drv.out, ", \"element\": {");
+        _ui_driver_identity(&_ui_drv.out, node);
+        String_append(&_ui_drv.out, "}");
+    }
+    String_append(&_ui_drv.out, "}");
+    return _ui_drv.out.data;
+}
