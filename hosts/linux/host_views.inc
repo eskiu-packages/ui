@@ -266,6 +266,7 @@ static void reportWindows(void) {
     }
 }
 
+static void settleInput(void);
 static int stageWidth = 900, stageHeight = 700;
 
 static void relayout(void) {
@@ -280,6 +281,7 @@ static void relayout(void) {
         if (modal->box) gtk_widget_queue_allocate(modal->box);
     }
     gtk_widget_queue_allocate(stage);
+    settleInput();
 }
 
 // ---- events ----

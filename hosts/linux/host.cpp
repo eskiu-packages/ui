@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -413,6 +414,7 @@ static bool darkMode;
 static bool userAnimations = true;
 static void paintBackdrop(Node *node, GtkWidget *widget, GtkSnapshot *snapshot, double w, double h);
 
+static void ringOn(GtkWidget *widget, GtkSnapshot *snapshot);
 static void ui_box_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
     UiBox *self = UI_BOX(widget);
     Node *node = self->role == kBoxNode ? self->node : nullptr;
@@ -481,6 +483,7 @@ static void ui_box_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
     for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
         gtk_widget_snapshot_child(widget, child, snapshot);
     }
+    ringOn(widget, snapshot);
     if (clipped) gtk_snapshot_pop(snapshot);
 }
 
@@ -507,6 +510,8 @@ static const int kUnset = -1000000;
 #include "host_views.inc"
 #include "host_props.inc"
 #include "host_access.inc"
+static bool quitting;
+#include "host_pads.inc"
 #include "host_commit.inc"
 #include "host_main.inc"
 #ifdef UI_TEST

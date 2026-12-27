@@ -121,7 +121,6 @@ static void ui_stage_class_init(UiStageClass *klass) {
     widget->measure = ui_stage_measure;
 }
 
-static bool quitting;
 static void quit(void) {
     if (quitting) return;
     quitting = true;
@@ -253,6 +252,7 @@ static void restartCore(const std::string &path) {
     for (auto &timer : timers) g_source_remove(timer.second);
     timers.clear();
     modals.clear();
+    forgetInput();
     for (auto &entry : nodes) {
         Node *node = entry.second;
         if (node->yoga) ui_grid_free(node->yoga);
@@ -406,6 +406,8 @@ static std::string driverCarry(const std::string &d) {
     if (op == "logs") return driverLogs();
     if (op == "perf") return driverPerf(memoryBytes());
     if (op == "layout") {
+        // A scroll or a commit just before shows once GTK lays it out.
+        allocateNow();
         std::string rows;
         char line[160];
         for (auto &entry : nodes) {
@@ -528,6 +530,7 @@ int main(int argc, char **argv) {
     gtk_box_append(GTK_BOX(column), stage);
     gtk_window_set_child(GTK_WINDOW(window), column);
     addActions(window);
+    watchInput();
     // The window is the app's size under its menu bar, resizable down to 320 by 240.
     int menuHeight = 0, natural = 0;
     gtk_widget_measure(menu, GTK_ORIENTATION_VERTICAL, stageWidth, &menuHeight, &natural, nullptr, nullptr);
