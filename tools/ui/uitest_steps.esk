@@ -2,6 +2,25 @@
 
 // ---- expectations ----
 
+// `expect ID focused`: the focus navigation shows its focus on this element of the tree.
+bool uitest_expect_focused(string target, *JsonValue node) {
+    *JsonValue answer = uitest_ask("{\"op\": \"focus\"}");
+    if (answer == null) { return false; }
+    defer JsonValue_free(answer);
+    *JsonValue element = JsonValue_get(answer, "element");
+    bool shown = JsonValue_get(answer, "visible").boolean != 0;
+    if (shown && element != null && agent_number(element, "id") == agent_number(node, "id")) { return true; }
+    String found;
+    defer String_free(&found);
+    if (element != null) { agent_node_line(element, &found); }
+    String message;
+    defer String_free(&message);
+    String_appendf(&message, "expected the focus on '%s', found it %s%s", target, element == null ? "nowhere" : "on ",
+        element == null ? "" : found.data);
+    if (!shown) { String_append(&message, " (not shown)"); }
+    return uitest_fail(message.data);
+}
+
 // `expect ID exists|missing|text T|prop NAME VALUE` against the tree.
 bool uitest_expect_tree(List<String>* w) {
     string target = w.data[1].data;
@@ -25,6 +44,7 @@ bool uitest_expect_tree(List<String>* w) {
     }
     if (node == null) { return uitest_fail(error.data); }
     if (strcmp(what, "exists") == 0) { return true; }
+    if (strcmp(what, "focused") == 0) { return uitest_expect_focused(target, node); }
     String found;
     defer String_free(&found);
     if (strcmp(what, "text") == 0) {
@@ -286,7 +306,7 @@ bool uitest_expect(Project* p, string line, string dir) {
     List<String> w;
     defer fs_list_free(&w);
     if (!uitest_words(line, -1, &w)) { return uitest_fail("a quote is not closed"); }
-    if (w.size < 3) { return uitest_fail("expect ID exists|missing|text|prop|frame|visible|hidden, expect state PATH VALUE or expect screenshot NAME"); }
+    if (w.size < 3) { return uitest_fail("expect ID exists|missing|focused|text|prop|frame|visible|hidden, expect state PATH VALUE or expect screenshot NAME"); }
     string first = w.data[1].data;
     string what = w.data[2].data;
     if (strcmp(first, "state") == 0) {
@@ -302,11 +322,11 @@ bool uitest_expect(Project* p, string line, string dir) {
         if (w.size != 3) { return uitest_fail("takes nothing after it"); }
         return uitest_expect_visible(&w);
     }
-    int need = strcmp(what, "exists") == 0 || strcmp(what, "missing") == 0 ? 3 : strcmp(what, "text") == 0 ? 4
+    int need = strcmp(what, "exists") == 0 || strcmp(what, "missing") == 0 || strcmp(what, "focused") == 0 ? 3 : strcmp(what, "text") == 0 ? 4
         : strcmp(what, "prop") == 0 ? 5 : 0;
     if (need == 0) {
         String message;
-        String_appendf(&message, "unknown expectation '%s' (exists, missing, text, prop, frame, visible, hidden)", what);
+        String_appendf(&message, "unknown expectation '%s' (exists, missing, focused, text, prop, frame, visible, hidden)", what);
         bool ok = uitest_fail(message.data);
         String_free(&message);
         return ok;
@@ -320,9 +340,24 @@ bool uitest_expect(Project* p, string line, string dir) {
 
 // ---- steps ----
 
+// Whether the test gave the clock back to the platform (`clock real`): what it waits for, such
+// as a file or a request, may still be on its way.
+bool uitest_real_clock;
+
+// An `expect` line; with the real clock it is asked again for up to 2 seconds.
+bool uitest_expect_soon(Project* p, string line, string dir) {
+    for (tries in 0..20) {
+        if (uitest_expect(p, line, dir)) { return true; }
+        if (!uitest_real_clock || strstr(line, " screenshot ") != null) { return false; }
+        time_sleep_ms(100);
+        String_clear(&uitest_failure);
+    }
+    return uitest_expect(p, line, dir);
+}
+
 // Whether `name` is one of `ui agent`'s ops.
 bool uitest_is_op(string name) {
-    string ops = " tap type scroll back clock tree layout state logs perf screenshot ";
+    string ops = " tap type scroll pad focus back clock tree layout state logs perf screenshot ";
     String key;
     defer String_free(&key);
     String_appendf(&key, " %s ", name);
@@ -336,7 +371,7 @@ bool uitest_step(Project* p, string line, string dir) {
     defer fs_list_free(&head);
     uitest_words(line, 1, &head);
     string name = head.data[0].data;
-    if (strcmp(name, "expect") == 0) { return uitest_expect(p, line, dir); }
+    if (strcmp(name, "expect") == 0) { return uitest_expect_soon(p, line, dir); }
     if (strcmp(name, "repeat") == 0) {
         List<String> w;
         defer fs_list_free(&w);
@@ -348,7 +383,7 @@ bool uitest_step(Project* p, string line, string dir) {
     }
     if (!uitest_is_op(name)) {
         String message;
-        String_appendf(&message, "unknown step '%s': an op (tap, type, scroll, back, clock, tree, layout, state, logs, perf, "
+        String_appendf(&message, "unknown step '%s': an op (tap, type, scroll, pad, focus, back, clock, tree, layout, state, logs, perf, "
             "screenshot), repeat or expect", name);
         bool ok = uitest_fail(message.data);
         String_free(&message);
@@ -373,6 +408,7 @@ bool uitest_step(Project* p, string line, string dir) {
     defer String_free(&request);
     string wrong = agent_request_text(&w, &request);
     if (wrong != null) { return uitest_fail(wrong); }
+    if (strcmp(name, "clock") == 0) { uitest_real_clock = strcmp(w.data[1].data, "real") == 0; }
     *JsonValue answer = uitest_ask(request.data);
     if (answer == null) { return false; }
     JsonValue_free(answer);

@@ -65,7 +65,7 @@ void macos_toolchain(Project* p, String* sdk, String* clang) {
 // The frameworks every link takes, and ui.toml [macos] frameworks.
 void macos_frameworks(Project* p, Cmd* link) {
     link.add("-framework"); link.add("Cocoa"); link.add("-framework"); link.add("QuartzCore");
-    link.add("-framework"); link.add("CoreText");
+    link.add("-framework"); link.add("CoreText"); link.add("-framework"); link.add("GameController");
     List<string> frameworks;
     defer frameworks.free();
     p.config.all("macos.frameworks", &frameworks);
@@ -116,6 +116,7 @@ string macos_executable(Project* p, string out, string arch, bool dev, List<stri
     defer host_sources.free();
     host_sources.push(join(p.ui.data, "hosts/macos/host.mm")); host_sources.push(header);
     host_sources.push(join(p.ui.data, "hosts/core.h")); host_sources.push(join(p.ui.data, "hosts/driver.h"));
+    host_sources.push(join(p.ui.data, "hosts/apple_input.inc"));
     host_sources.push(join(p.ui.data, "hosts/commit.h"));
     // the parts host.mm #includes (hosts/macos/*.inc)
     List<String> host_parts;
@@ -441,7 +442,7 @@ void macos_launch(Project* p) {
     string executable = join(p.out("macos"), app_name.data);
     String command;
     defer String_free(&command);
-    String_appendf(&command, "(exec env UI_RELOAD_FILE=%s UI_AGENT_PORT=%d", shell_quote(macos_reload_file(p)), desktop_driver_port(p.root.data));
+    String_appendf(&command, "(exec env UI_RELOAD_FILE=%s UI_AGENT_PORT=%d", shell_quote(macos_reload_file(p)), desktop_driver_port(p.root.data, "macos"));
     string window = env_get("UI_AGENT_WINDOW");
     if (window != null && window[0] != 0) { String_appendf(&command, " UI_WINDOW=%s", shell_quote(window)); }
     String_appendf(&command, " %s) > %s 2>&1 < /dev/null &", shell_quote(executable), shell_quote(join(p.out("macos"), "app.log")));

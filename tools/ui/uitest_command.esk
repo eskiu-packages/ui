@@ -139,6 +139,7 @@ bool uitest_run(Project* p, string path, *JsonValue perf) {
     String_lines(&text, &lines);
     uitest_file = shown;
     String_clear(&uitest_failure);
+    uitest_real_clock = false;
     int steps = 0;
     bool passed = true;
     for (i in 0..lines.size) {

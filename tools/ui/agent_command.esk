@@ -5,7 +5,8 @@
 // How many words an op takes after its name.
 int agent_arity(string op) {
     if (strcmp(op, "tap") == 0 || strcmp(op, "submit") == 0 || strcmp(op, "screenshot") == 0 || strcmp(op, "clock") == 0) { return 1; }
-    if (strcmp(op, "long_press") == 0) { return 1; }
+    // `pad`'s words are one argument, the rest of the line: agent_pad_request reads them.
+    if (strcmp(op, "long_press") == 0 || strcmp(op, "pad") == 0) { return 1; }
     if (strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "hover") == 0) { return 2; }
     if (strcmp(op, "drag") == 0) { return 3; }
     return 0;
@@ -34,6 +35,35 @@ void agent_split(string text, List<String>* words, int limit) {
         i++;
     }
     if (word.len > 0) { words.push(word); }
+}
+
+// How many words a `pad` action takes after it.
+int agent_pad_arity(string action) {
+    if (strcmp(action, "disconnect") == 0) { return 0; }
+    return strcmp(action, "stick") == 0 ? 3 : strcmp(action, "trigger") == 0 ? 2 : 1;
+}
+
+// The members of a `pad` request from its words ("press south", "stick left 0 1"); what is
+// wrong with them, or null.
+string agent_pad_request(string text, String* request) {
+    List<String> words;
+    defer fs_list_free(&words);
+    if (!uitest_words(text, -1, &words) || words.size == 0) { return "pad takes an action (docs/agents.md)"; }
+    string action = words.data[0].data;
+    bool known = strcmp(action, "connect") == 0 || strcmp(action, "disconnect") == 0 || strcmp(action, "press") == 0
+        || strcmp(action, "down") == 0 || strcmp(action, "up") == 0 || strcmp(action, "stick") == 0 || strcmp(action, "trigger") == 0;
+    if (!known || words.size != agent_pad_arity(action) + 1) {
+        return "pad takes connect KIND, disconnect, press BUTTON, down BUTTON, up BUTTON, stick left|right X Y or trigger left|right V";
+    }
+    String_append(request, ", \"action\": ");
+    serve_json_string(request, action);
+    if (words.size > 1) { String_append(request, ", \"name\": "); serve_json_string(request, words.data[1].data); }
+    for (i in 2..words.size) {
+        double value = 0;
+        if (String_parse_double(&words.data[i], &value) != 1) { return "a stick takes numbers from -1 to 1, a trigger from 0 to 1"; }
+        String_appendf(request, ", \"%s\": %g", i == 2 ? "x" : "y", value);
+    }
+    return null;
 }
 
 // The request for an op from its words (the name first), into `request`; null when it is
@@ -79,6 +109,10 @@ string agent_request_text(List<String>* words, String* request) {
         if (strcmp(where, "in") != 0 && strcmp(where, "out") != 0) { return "hover takes in or out (hover ID in)"; }
         String_append(request, ", \"inside\": ");
         serve_json_string(request, where);
+    }
+    if (strcmp(op, "pad") == 0) {
+        string wrong = agent_pad_request(words.data[1].data, request);
+        if (wrong != null) { return wrong; }
     }
     if (strcmp(op, "clock") == 0) {
         string arg = words.data[1].data;
@@ -268,7 +302,7 @@ void agent_usage() {
     println_err("usage: ui agent web|macos|linux|windows|ios|android [--json] [--real-clock] [--locale TAG] OP...\n"
                 "       ui agent web|macos|linux|windows|ios|android --stop\n"
                 "ops: tree, layout, state, logs, perf, back, \"tap ID\", \"type ID TEXT\", \"scroll ID DY\",\n"
-                "     \"screenshot FILE\", \"clock +MS\", \"clock settle\", \"clock real\" (docs/agents.md)");
+                "     \"pad press BUTTON\", focus, \"screenshot FILE\", \"clock +MS\", \"clock settle\", \"clock real\" (docs/agents.md)");
     exit(2);
 }
 
@@ -315,6 +349,11 @@ void agent_command(Project* p, int argc, string* argv) {
                 String word;
                 String_from(&word, args.data[at++]);
                 words.push(word);
+            }
+            // `pad press south` without quotes: the action's words join it.
+            if (strcmp(arg, "pad") == 0 && words.size == 2 && strchr(words.data[1].data, ' ') == null) {
+                int more = agent_pad_arity(words.data[1].data);
+                for (k in 0..more) { if (at < args.size) { String_appendf(&words.data[1], " %s", args.data[at++]); } }
             }
         }
         if (words.size == 0) { continue; }

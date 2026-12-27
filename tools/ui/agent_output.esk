@@ -272,6 +272,18 @@ void agent_print(string op, *JsonValue answer) {
             (int)agent_number(answer, "fetches"), agent_member(answer, "clock"), agent_number(answer, "now"));
         return;
     }
+    if (strcmp(op, "pad") == 0) {
+        printf("pad %s, buttons down 0x%x\n", JsonValue_get(answer, "connected").boolean != 0 ? "connected" : "disconnected",
+            (int)agent_number(answer, "down"));
+        return;
+    }
+    if (strcmp(op, "focus") == 0) {
+        *JsonValue element = JsonValue_get(answer, "element");
+        if (element != null) { agent_node_line(element, &line); }
+        printf("focus %s%s: %s\n", JsonValue_get(answer, "active").boolean != 0 ? "on" : "off",
+            JsonValue_get(answer, "visible").boolean != 0 ? "" : ", not shown", element == null ? "(none)" : line.data);
+        return;
+    }
     if (strcmp(op, "tap") == 0 || strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0) {
         string verb = strcmp(op, "tap") == 0 ? "tapped" : strcmp(op, "type") == 0 ? "typed into" : "scrolled";
         printf("%s %s (%s #%d)", verb, agent_member(answer, "target"), agent_member(answer, "kind"), (int)agent_number(answer, "id"));

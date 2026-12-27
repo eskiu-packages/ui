@@ -37,13 +37,13 @@ string agent_web_locale() {
 
 // The driver's port of the dev app on the simulator, this Mac or this Linux machine (and the
 // local end of `adb forward`). On macOS, Linux and Windows each project has a port of its own
-// (from its path), passed to the app through ui serve's environment: an app an earlier session
-// left running, of another project, never answers this one.
+// for each (from its path), passed to the app through ui serve's environment: an app an earlier session
+// left running, of another project or another host, never answers this one.
 int agent_native_port() {
     string value = env_get("UI_AGENT_PORT");
     if (value != null && value[0] != 0) { return atoi(value); }
     bool desktop = strcmp(agent_host, "linux") == 0 || strcmp(agent_host, "windows") == 0 || strcmp(agent_host, "macos") == 0;
-    if (desktop && agent_root != null) { return desktop_driver_port(agent_root); }
+    if (desktop && agent_root != null) { return desktop_driver_port(agent_root, agent_host); }
     if (strcmp(agent_host, "linux") == 0) { return 8769; }
     if (strcmp(agent_host, "windows") == 0) { return 8770; }
     return strcmp(agent_host, "android") == 0 ? 8767 : strcmp(agent_host, "macos") == 0 ? 8768 : 8766;
