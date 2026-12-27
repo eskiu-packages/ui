@@ -336,3 +336,15 @@ static void applyTextScale(void) {
     for (auto &entry : nodes) if (entry.second->kind >= 3 && entry.second->kind <= 5) applyFont(entry.second);
     if (root) relayout();
 }
+
+// Says `text` through the screen reader. Only through AT-SPI: GTK calls a function its other
+// accessibility backends do not have (a crash, in GTK 4.24 on macOS).
+static void announce(const char *text) {
+#if GTK_CHECK_VERSION(4, 14, 0)
+    GtkATContext *context = gtk_accessible_get_at_context(GTK_ACCESSIBLE(window));
+    if (!context) return;
+    if (strcmp(G_OBJECT_TYPE_NAME(context), "GtkAtSpiContext") == 0)
+        gtk_accessible_announce(GTK_ACCESSIBLE(window), text, GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_HIGH);
+    g_object_unref(context);
+#endif
+}
