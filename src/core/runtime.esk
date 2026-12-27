@@ -14,7 +14,10 @@
 // name the headers), 17 pan (value the phase, extra dx, width dy, height the x velocity,
 // extra2 the y velocity), 18 display frame (no node; the time in seconds in `value`, the microseconds in `extra`), 19 the app
 // went to the foreground (value 1) or the background (value 0; no node), 20 long press, 21 submit (a TextInput's return key; text the field's text), 22 image (value
-// 1 an Image loaded, 0 it could not be). A
+// 1 an Image loaded, 0 it could not be), 23 the navigation's focus (value 1 it shows
+// on the node, 0 it left), 24 a gamepad button for the app (value the PadButton, extra 1 down),
+// 25 a button or key the focus navigation took (extra: _ui_dispatch_nav_event). An event 4 or 14
+// with extra 1 comes from the navigation: the renderer does not show its value yet. A
 // layout's window position is in extra2 and extra3. A user's event (a press, an edit, a
 // toggle, a value, a refresh, a gesture, a submit) on a disabled node or one inside a
 // disabled node is dropped.
@@ -219,6 +222,7 @@ void ui_init(*Ui runtime, escaping fn(*uint8, int)->void apply) {
     root.boundary.fallback = void(UiError error) { ui_default_fallback(error); };
     ui.root = root;
     ui.discard_from = -1;
+    _ui_pads_init();
 }
 
 // Mounts the app's root block (once); the next ui_frame renders it.
@@ -385,7 +389,7 @@ bool ui_frame() {
         }
     }
     ui.dirty_memos.size = 0;
-    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0) {
+    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && !_ui_nav_needs()) {
         _ui_free_frame_texts();
         return false;
     }
@@ -436,6 +440,7 @@ bool ui_frame() {
     ui.render_writes.size = 0;
     ui.pass_unmounted.size = 0;
     ui.phase = 0;
+    _ui_nav_render();
     // Commands asked for since the last frame go after the tree's mutations.
     if (ui.commands.len > 0) {
         ui.commit.room(ui.commands.len);
@@ -595,6 +600,8 @@ bool _ui_dispatch_now(*Event event) {
     if (event.kind == 12) { return _ui_dispatch_timer_event(event); }
     if (event.kind == 18) { return _ui_dispatch_frame_event(event); }
     if (event.kind == 19) { return _ui_dispatch_app_state_event(event); }
+    if (event.kind == 24) { return _ui_dispatch_pad_event(event); }
+    if (event.kind == 25) { return _ui_dispatch_nav_event(event); }
     if (event.kind == 15) { return _ui_dispatch_answer_event(event); }
     if (event.kind == 16) { return _ui_dispatch_fetch_event(event); }
     if (event.kind == 6) {
@@ -615,6 +622,12 @@ bool _ui_dispatch_now(*Event event) {
     if (node == null || node.generation != event.generation) { return false; }
     // What the user does to a disabled element (or one inside it) does nothing.
     if (_ui_user_event(event.kind) && _ui_node_disabled(node)) { return false; }
+    _ui_nav_event(event, node);
+    if (event.kind == 23) {
+        if (node.focus == null || !node.focus.has_handler) { return false; }
+        node.focus.handler(event.value != 0);
+        return true;
+    }
     // A press on a modal is the user asking to close it (Escape, a back gesture).
     if (event.kind == 1 && (node.kind == 4 || node.kind == 8 || node.kind == 12)) { node.handler(); return true; }
     // What the user changed is what the renderer shows now: recorded as sent, so a render
@@ -638,7 +651,7 @@ bool _ui_dispatch_now(*Event event) {
     if (event.kind == 14 && node.kind == 15) {
         // What the user chose is what the slider shows: a render that keeps another value
         // sends it back.
-        node.props[32] = event.value;
+        if (event.extra == 0) { node.props[32] = event.value; }
         node.on_value(event.value);
         _ui_schedule(node.parent);
         return true;
@@ -668,7 +681,7 @@ bool _ui_dispatch_now(*Event event) {
         return true;
     }
     if (event.kind == 4 && node.kind == 9) {
-        node.props[18] = event.value;
+        if (event.extra == 0) { node.props[18] = event.value; }
         node.on_bool(event.value != 0);
         _ui_schedule(node.parent);
         return true;
@@ -680,7 +693,7 @@ bool _ui_dispatch_now(*Event event) {
 // and no commit in flight.
 bool ui_needs_frame() {
     if (ui == null || ui.in_flight) { return false; }
-    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || _ui_memo_work();
+    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || _ui_nav_needs() || _ui_memo_work();
 }
 
 // Unmounts the tree, sends the last commit (the renderer must apply it at once) and frees
@@ -707,6 +720,8 @@ void ui_shutdown() {
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); }
     ui.timers.free();
+    _ui_nav_shutdown();
+    _ui_pads_shutdown();
     _ui_frames_shutdown();
     ui.app_state_handlers.free();
     if (ui.has_timer_host) { ui_release_timer_start(ui.timer_start); ui_release_int(ui.timer_stop); }

@@ -1,0 +1,156 @@
+// What the host draws of the focus: the place it goes to when its element or screen changed, the
+// ring's props and the element scrolled into view, with each commit (src/core/focus.esk decides).
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// ---- what the host draws ----
+
+// Finds a place for the focus when the screen or modal changed, or its element went away
+// (internal).
+void _ui_nav_sync() {
+    *Node context = _ui_nav_context();
+    if (context.id != _ui_nav.context || context.generation != _ui_nav.context_gen) {
+        _ui_nav.context = context.id;
+        _ui_nav.context_gen = context.generation;
+        *Node to = null;
+        for (i in 0.._ui_nav.memory.size) {
+            _NavMemory entry = _ui_nav.memory.data[i];
+            if (entry.context == context.id && entry.context_gen == context.generation) { to = _ui_nav_node(entry.node, entry.gen); }
+        }
+        if (!_ui_nav_focusable(to)) { to = _ui_nav_first(context); }
+        if (to == null) { to = _ui_nav_first(_ui_nav_scope()); }
+        _ui_nav_set(to);
+        return;
+    }
+    if (_ui_nav_focusable(_ui_nav_node(_ui_nav.node, _ui_nav.gen))) { return; }
+    *Node to = _ui_nav.node == 0 ? null : _ui_nav_nearest(_ui_nav.node);
+    if (to == null) { to = _ui_nav_first(context); }
+    if (to == null) { to = _ui_nav_first(_ui_nav_scope()); }
+    _ui_nav_set(to);
+}
+
+// Sends the scale of a focused element, or its own back, with a short transition when it has
+// none (internal).
+void _ui_nav_scale(*Node node, int scale) {
+    bool moves = node.props[39] == 0 && !ui.reduce_motion;
+    if (moves) { _ui_emit_prop(node, 39, 120); }
+    _ui_emit_prop(node, 37, scale);
+    if (moves) { _ui_emit_prop(node, 39, 0); }
+}
+
+// Takes the ring off the element that has it (internal).
+void _ui_nav_unring() {
+    *Node node = _ui_nav_node(_ui_nav.ring, _ui_nav.ring_gen);
+    if (node != null) {
+        _ui_emit_prop(node, 94, 0);
+        if (_ui_nav.scaled != 0) { _ui_nav_scale(node, (int)node.props[37]); }
+    }
+    _ui_nav.ring = 0;
+    _ui_nav.scaled = 0;
+}
+
+// Draws the ring around `node`, sending what changed (internal).
+void _ui_nav_ring(*Node node) {
+    FocusRing style = _ui_nav.has_style ? _ui_nav.style : FocusRing{};
+    int64 color = style.color != -1 ? style.color : ui_accent_color != -1 ? ui_accent_color : rgb(10, 132, 255);
+    // A control with no radius of its own has the platform's, about 8.
+    int own = node.props[14] != 0 ? (int)node.props[14] : node.kind == 8 ? 0 : 8;
+    int radius = style.radius >= 0 ? style.radius : own == 0 ? 0 : own + style.gap;
+    bool fresh = _ui_nav.ring != node.id || _ui_nav.ring_gen != node.generation;
+    _ui_nav.ring = node.id;
+    _ui_nav.ring_gen = node.generation;
+    if (fresh || color != _ui_nav.color) { _ui_emit_prop(node, 95, (int)color); }
+    if (fresh || style.gap != _ui_nav.gap) { _ui_emit_prop(node, 96, style.gap); }
+    if (fresh || radius != _ui_nav.radius) { _ui_emit_prop(node, 97, radius); }
+    if (fresh || style.width != _ui_nav.width) { _ui_emit_prop(node, 94, style.width); }
+    _ui_nav.color = color;
+    _ui_nav.gap = style.gap;
+    _ui_nav.radius = radius;
+    _ui_nav.width = style.width;
+    int scaled = style.scale == 100 ? 0 : (int)(node.props[37] * style.scale / 100);
+    if (scaled != _ui_nav.scaled) { _ui_nav_scale(node, scaled == 0 ? (int)node.props[37] : scaled); }
+    _ui_nav.scaled = scaled;
+    if (!fresh) { return; }
+    for (*Node at = node.parent; at != null; at = at.parent) {
+        if (at.kind != 6) { continue; }
+        String id;
+        defer String_free(&id);
+        String_appendf(&id, "%d", node.id);
+        List<string> strings;
+        defer strings.free();
+        strings.push(id.data);
+        strings.push("16");
+        ui_command(0, 14, &strings);
+        return;
+    }
+}
+
+// Once per frame, after the renders and before the commit goes out: settles where the focus
+// is and adds what the host draws of it (internal).
+void _ui_nav_frame() {
+    if (_ui_nav.hooks.size == 0 && !_ui_nav.dirty) { return; }
+    _ui_nav.dirty = false;
+    if (_ui_nav_active()) { _ui_nav_sync(); }
+    if (_ui_nav.wanted != null) {
+        *Node to = _ui_nav_active() ? _ui_nav_named(_ui_nav.wanted) : null;
+        if (to != null) { _ui_nav_set(to); }
+        free(_ui_nav.wanted);
+        _ui_nav.wanted = null;
+    }
+    *Node node = _ui_nav_visible() ? _ui_nav_node(_ui_nav.node, _ui_nav.gen) : null;
+    int id = node == null ? 0 : node.id;
+    int gen = node == null ? 0 : node.generation;
+    if (_ui_nav.ring != 0 && (_ui_nav.ring != id || _ui_nav.ring_gen != gen)) { _ui_nav_unring(); }
+    if (node != null) { _ui_nav_ring(node); }
+    // The handlers run once the commit is applied, as an event that came meanwhile.
+    if (_ui_nav.told != id || _ui_nav.told_gen != gen) {
+        if (_ui_nav.told != 0) { ui.events.push(Event{_ui_nav.told, _ui_nav.told_gen, 23, 0, null}); }
+        if (id != 0) { ui.events.push(Event{id, gen, 23, 1, null}); }
+        _ui_nav.told = id;
+        _ui_nav.told_gen = gen;
+    }
+    if (_ui_nav.field != 0) {
+        *Node field = _ui_nav_node(_ui_nav.field, _ui_nav.field_gen);
+        if (field != null) { field.focused = _ui_nav.field_value; _ui_emit_prop(field, 3, _ui_nav.field_value); }
+        _ui_nav.field = 0;
+    }
+    _ui_nav.dirty = false;
+}
+
+// ---- what elements were given ----
+
+// Gives `node` what ui_focus_next, ui_on_focus and FocusGroup left for the next element
+// (internal).
+void _ui_focus_take(*Node node) {
+    bool given = _ui_nav.has_next || _ui_nav.has_next_handler || _ui_nav.next_group;
+    // A component's scope has no view: its first element takes them.
+    if (node.kind == 0 || (node.focus == null && !given)) { return; }
+    if (node.focus == null) { node.focus = alloc<_NodeFocus>(1); }
+    *_NodeFocus focus = node.focus;
+    if (focus.has_handler) {
+        fn(bool)->void old = focus.handler;
+        ui_retire(void() { ui_release_bool(old); });
+    }
+    focus.handler = _ui_nav.next_handler;
+    focus.has_handler = _ui_nav.has_next_handler;
+    focus.initial = _ui_nav.next.initial;
+    focus.skip = _ui_nav.next.skip;
+    focus.group = _ui_nav.next_group;
+    focus.trap = _ui_nav.next_trap;
+    ui_update_string(&focus.up, _ui_nav.next.up);
+    ui_update_string(&focus.down, _ui_nav.next.down);
+    ui_update_string(&focus.left, _ui_nav.next.left);
+    ui_update_string(&focus.right, _ui_nav.next.right);
+    _ui_nav.next = FocusOptions{};
+    _ui_nav.has_next = false;
+    _ui_nav.has_next_handler = false;
+    _ui_nav.next_group = false;
+    _ui_nav.next_trap = false;
+}
+
+// Frees what an element was given, when it is unmounted (internal).
+void _ui_focus_free(*_NodeFocus focus) {
+    if (focus == null) { return; }
+    if (focus.has_handler) { ui_release_bool(focus.handler); }
+    free(focus.up); free(focus.down); free(focus.left); free(focus.right);
+    free(focus);
+}

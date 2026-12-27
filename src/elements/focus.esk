@@ -1,0 +1,97 @@
+// Moving through the app without touching the screen: use_focus_navigation, the focus's
+// options, FocusGroup and the ring (src/core/focus.esk does the work).
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// How the focus treats an element (ui_focus_next): `initial` has it when its screen or modal
+// appears, `skip` never has it, and up, down, left and right name the test_id the focus goes
+// to from it that way, where the closest element is not the right one.
+struct FocusOptions { bool initial; bool skip; string up; string down; string left; string right; }
+
+// The ring around the focused element (ui_focus_ring): its color (-1: ui_accent_color, else
+// blue), its width and its gap from the element in points, its radius (-1: the element's own,
+// plus the gap) and the scale the element takes while it has the focus, in percent.
+struct FocusRing { int64 color = -1; int width = 3; int gap = 2; int radius = -1; int scale = 100; }
+
+// Navigation by d-pad, left stick or arrow keys while the scope is mounted: the focus moves
+// between buttons, fields, pressables, switches and sliders; PadSouth or Enter does what a
+// touch does; PadEast or Escape goes back (ui_back). `on` false suspends it for the whole app,
+// as during play. The ring shows only with a pad or a keyboard, and the first press after
+// using touch or a mouse shows it where it was.
+void use_focus_navigation(bool on) {
+    _ui_nav_link();
+    static int tag;
+    *Slot slot = ui_slot(17, &tag);
+    *_NavHook entry = (*_NavHook)slot.data;
+    if (entry == null) {
+        entry = alloc<_NavHook>(1);
+        slot.data = entry;
+        _ui_nav.hooks.push(entry);
+        slot.dispose = void() { _ui_drop_nav_hook(entry); free(entry); };
+    } else if (entry.on == on) { return; }
+    entry.on = on;
+    // What is held stays with whoever had it when it went down.
+    _ui_nav_release();
+    _ui_nav_touched();
+}
+
+// Removes a scope's use_focus_navigation (internal).
+void _ui_drop_nav_hook(*_NavHook entry) {
+    if (entry.removed) { return; }
+    entry.removed = true;
+    for (int i = _ui_nav.hooks.size - 1; i >= 0; i--) {
+        if (_ui_nav.hooks.data[i] == entry) { _ui_nav.hooks.remove(i); break; }
+    }
+    // Nobody navigates any more: the next one to start does so at its own first element. One only
+    // suspended goes back to where it was.
+    if (_ui_nav.hooks.size == 0) {
+        _ui_nav.node = 0; _ui_nav.gen = 0;
+        _ui_nav.context = 0; _ui_nav.context_gen = 0;
+        _ui_nav.memory.size = 0;
+    }
+    _ui_nav_release();
+    _ui_nav_touched();
+}
+
+// For the element right after it: how the focus treats it.
+void ui_focus_next(FocusOptions options) {
+    _ui_nav_link();
+    _ui_nav.next = options;
+    _ui_nav.has_next = true;
+}
+
+// For the element right after it: `handler(true)` when the navigation's focus shows on it and
+// `handler(false)` when it leaves or hides. TextInput_focus is another thing: it tells when
+// typing starts.
+void ui_on_focus(escaping fn(bool)->void handler) {
+    _ui_nav_link();
+    if (_ui_nav.has_next_handler) { ui_release_bool(_ui_nav.next_handler); }
+    _ui_nav.next_handler = handler;
+    _ui_nav.has_next_handler = true;
+}
+
+// A column whose elements the focus goes through before it leaves: coming back, it goes to the
+// one it left from. With `trap` it does not leave by moving.
+void FocusGroup(Style style, bool trap, escaping fn()->void block UI_LOC) {
+    UI_HERE
+    _ui_nav_link();
+    _ui_nav.next_group = true;
+    _ui_nav.next_trap = trap;
+    ui_element(1, style, null, block, void() {}) {}
+}
+
+// Moves the focus to the element with `test_id`, once the next frame has rendered (so it can be
+// one that is about to appear). Nothing when there is none or it cannot have the focus.
+void ui_focus(string test_id) {
+    _ui_nav_link();
+    free(_ui_nav.wanted);
+    _ui_nav.wanted = test_id == null ? null : ui_copy(test_id);
+    _ui_nav_touched();
+}
+
+// How the focus looks in the whole app; call it in ui_app_start, or again when the theme
+// changes.
+void ui_focus_ring(FocusRing ring) {
+    _ui_nav.style = ring;
+    _ui_nav.has_style = true;
+    _ui_nav_touched();
+}

@@ -4,7 +4,9 @@
 //   style            Style, colors, Align and Justify, keys
 //   core/            the runtime: state, tree, reactivity, frames and commits, the wire format
 //   elements/        what apps build with: layout, text, input, media, lists, overlays,
-//                    the platform, native modules and views, navigation, timers, display frames, gestures, animated values
+//                    the platform, native modules and views, navigation, timers, display frames, gestures, animated values,
+//                    gamepads and the focus
+//   core/focus       the focus navigation behind elements/focus
 //   state/strings    owned strings (use_string)
 //   state/lists      reactive lists (use_list, list_signal_new)
 //   core/driver      what `ui agent` asks (UI_TEST builds only) and the clock it owns
@@ -16,6 +18,7 @@
 // One UI thread; hosts deliver events and frames on it.
 import <io>;
 import <list>;
+import <math>;
 import <mem>;
 import <string>;
 #ifndef __wasm__
@@ -33,6 +36,10 @@ import "core/tree.esk";
 import "core/textf.esk";
 import "core/runtime.esk";
 import "core/boundary.esk";
+import "elements/gamepad.esk";
+import "core/focus.esk";
+import "core/focus_ring.esk";
+import "elements/focus.esk";
 import "elements/layout.esk";
 import "elements/text.esk";
 import "elements/input.esk";

@@ -1,0 +1,566 @@
+// The focus navigation's engine: where the focus is, moving it, pressing what has it and what
+// the host draws (src/elements/focus.esk has what apps call).
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+//
+// The core decides where the focus goes, so it moves the same on every platform. The host only
+// says where an element is (ui_set_focus_host), draws the ring (props 94 to 97), scrolls an
+// element into view (command 14) and hands over the keys (ui_event_key). Nothing here runs
+// while no scope uses use_focus_navigation.
+
+// What ui_focus_next, ui_on_focus and FocusGroup gave an element, copied (internal).
+struct _NodeFocus {
+    bool initial; bool skip;
+    string up; string down; string left; string right;
+    fn(bool)->void handler; bool has_handler;
+    // A FocusGroup: whether the focus stays in it, and the element that last had it.
+    bool group; bool trap; int last; int last_gen;
+}
+
+// A use_focus_navigation of a mounted scope (internal).
+struct _NavHook { bool on; bool removed; }
+
+// The element focused in a context (the top modal or screen), to go back to (internal).
+struct _NavMemory { int context; int context_gen; int node; int gen; }
+
+// An element's place in the window, in points (internal).
+struct _NavRect { int x; int y; int width; int height; }
+
+// The navigation's state, one per process, reset when the runtime shuts down (internal).
+struct _UiNav {
+    List<*_NavHook> hooks;
+    fn(int, *int, *int, *int, *int)->int frame_of;
+    bool has_host;
+    // The focused element, the context it is in, and those left behind.
+    int node; int gen;
+    int context; int context_gen;
+    List<_NavMemory> memory;
+    // Something to send with the next commit.
+    bool dirty;
+    FocusRing style;
+    bool has_style;
+    // The ring as sent: its element (0: none) and look, and the scale sent for it.
+    int ring; int ring_gen; int64 color; int width; int gap; int radius; int scaled;
+    // The element told it has the focus (event 23).
+    int told; int told_gen;
+    // The field being typed in, and one to focus or blur with the next commit.
+    int typing;
+    int field; int field_gen; int field_value;
+    // ui_focus's test_id, waiting for the next frame.
+    string wanted;
+    // The held direction (a PadButton, 0 none) and the timers of its repeat and of a long
+    // press; the stick's direction, and whether it has to come back before it moves again.
+    int held; int repeat; int hold; int hold_node; int hold_gen;
+    int stick; bool latched;
+    // For the next element.
+    FocusOptions next; bool has_next;
+    fn(bool)->void next_handler; bool has_next_handler;
+    bool next_group; bool next_trap;
+    // The engine, set by the first call that needs it (_ui_nav_link).
+    bool linked;
+    fn()->void on_frame;
+    fn(*Node)->void on_take;
+    fn(*Event)->bool on_input;
+    fn(int)->bool on_timer;
+    fn(float, float, bool)->void on_stick;
+}
+
+_UiNav _ui_nav;
+
+// A held direction repeats after the first of these, then every second one (ms); a press held
+// for the third is a long press.
+const int kNavDelay = 400;
+const int kNavRepeat = 90;
+const int kNavLongPress = 500;
+
+// Where a stick moves the focus and where it has to come back to before it moves again.
+const float kNavTilt = 0.6;
+const float kNavRearm = 0.4;
+
+// The host's side: frame_of(id, x, y, width, height) writes an element's frame, in points from
+// the window's top left, and returns 0 when it is not on screen, 1 when it is and 2 when it is
+// out of its scroll's view. Asked only when the focus moves.
+void ui_set_focus_host(escaping fn(int, *int, *int, *int, *int)->int frame_of) {
+    if (_ui_nav.has_host) { free_closure(_ui_nav.frame_of); }
+    _ui_nav.frame_of = frame_of;
+    _ui_nav.has_host = true;
+}
+
+// Frees the navigation's state with the runtime (internal).
+void _ui_nav_shutdown() {
+    if (_ui_nav.has_host) { free_closure(_ui_nav.frame_of); }
+    if (_ui_nav.has_next_handler) { ui_release_bool(_ui_nav.next_handler); }
+    _ui_nav.hooks.free();
+    _ui_nav.memory.free();
+    free(_ui_nav.wanted);
+    _ui_nav = _UiNav{};
+}
+
+// Connects the engine. The core reaches it only through these, so an app that never uses the
+// navigation does not carry it (about 12 KB of a web app). What apps call calls this (internal).
+void _ui_nav_link() {
+    if (_ui_nav.linked) { return; }
+    _ui_nav.on_frame = _ui_nav_frame;
+    _ui_nav.on_take = _ui_focus_take;
+    _ui_nav.on_input = _ui_nav_input;
+    _ui_nav.on_timer = _ui_nav_tick;
+    _ui_nav.on_stick = _ui_nav_tilted;
+    _ui_nav.linked = true;
+}
+
+// The core's calls: at the end of each frame, and for each element rendered (internal).
+void _ui_nav_render() { if (_ui_nav.linked) { _ui_nav.on_frame(); } }
+void _ui_nav_give(*Node node) { if (_ui_nav.linked) { _ui_nav.on_take(node); } }
+
+// ---- state ----
+
+// Whether the navigation is on: some mounted scope uses it and none suspends it (internal).
+bool _ui_nav_active() {
+    for (i in 0.._ui_nav.hooks.size) { if (!_ui_nav.hooks.data[i].on) { return false; } }
+    return _ui_nav.hooks.size > 0;
+}
+
+// Whether the focus shows: with a pad or a keyboard, not with touch or a pointer (internal).
+bool _ui_nav_visible() {
+    return _ui_pads.input.value >= InputKeyboard && _ui_nav_active();
+}
+
+// Whether the navigation is on with its focus hidden, so the next press only shows it
+// (internal).
+bool _ui_nav_hidden() { return _ui_pads.input.value < InputKeyboard && _ui_nav_active(); }
+
+// Something the host draws may have changed: the next frame checks (internal).
+void _ui_nav_touched() {
+    if (_ui_nav.ring != 0 || _ui_nav.field != 0 || _ui_nav.wanted != null || _ui_nav_visible()) { _ui_nav.dirty = true; }
+}
+
+// Whether a frame has the navigation's changes to send (internal).
+bool _ui_nav_needs() { return _ui_nav.dirty; }
+
+// The live node with this id and generation, or null (internal).
+*Node _ui_nav_node(int id, int gen) {
+    if (id <= 0 || id >= ui.by_id.size) { return null; }
+    *Node node = ui.by_id.data[id];
+    return node != null && node.generation == gen ? node : null;
+}
+
+// Where the focus can be: the newest modal, else the whole tree (internal).
+*Node _ui_nav_scope() { return ui.modals.size > 0 ? ui.modals.data[ui.modals.size - 1] : ui.root; }
+
+// The first shown screen under `node`, or null (internal).
+*Node _ui_nav_screen(*Node node) {
+    for (i in 0..node.children.size) {
+        *Node child = node.children.data[i];
+        if (child.kind == 14) {
+            if (child.props[23] != 0) { return child; }
+            continue;
+        }
+        *Node found = _ui_nav_screen(child);
+        if (found != null) { return found; }
+    }
+    return null;
+}
+
+// What the person is looking at, which remembers its focus: the innermost screen shown in the
+// newest modal, else in the app; the modal or the root itself without one (internal).
+*Node _ui_nav_context() {
+    *Node at = _ui_nav_scope();
+    while (true) {
+        *Node next = _ui_nav_screen(at);
+        if (next == null) { return at; }
+        at = next;
+    }
+}
+
+// Whether an element of this kind takes the focus (internal).
+bool _ui_nav_kind(*Node node) {
+    int k = node.kind;
+    return (k == 4 || k == 5 || k == 8 || k == 9 || k == 15) && !(node.focus != null && node.focus.skip);
+}
+
+// Whether `node` can have the focus now: its kind, enabled, on a shown screen and in the
+// newest modal (internal).
+bool _ui_nav_focusable(*Node node) {
+    if (node == null || !_ui_nav_kind(node) || _ui_node_disabled(node)) { return false; }
+    *Node scope = _ui_nav_scope();
+    for (*Node at = node; at != null; at = at.parent) {
+        if (at == scope) { return true; }
+        if (at.kind == 14 && at.props[23] == 0) { return false; }
+    }
+    return false;
+}
+
+// The elements under `node` that can have the focus, in the tree's order (internal).
+void _ui_nav_collect(*Node node, List<*Node>* out) {
+    if (node.props[61] != 0 || (node.kind == 14 && node.props[23] == 0)) { return; }
+    if (_ui_nav_kind(node)) { out.push(node); }
+    for (i in 0..node.children.size) { _ui_nav_collect(node.children.data[i], out); }
+}
+
+// The element with `test_id` that can have the focus, or null (internal).
+*Node _ui_nav_named(string test_id) {
+    List<*Node> found;
+    defer found.free();
+    _ui_nav_collect(_ui_nav_scope(), &found);
+    for (i in 0..found.size) {
+        string name = found.data[i].test_id;
+        if (name != null && strcmp(name, test_id) == 0) { return found.data[i]; }
+    }
+    return null;
+}
+
+// The first element for the focus under `node`: the `initial` one, else the first in reading
+// order; null when there is none (internal).
+*Node _ui_nav_first(*Node node) {
+    List<*Node> found;
+    defer found.free();
+    _ui_nav_collect(node, &found);
+    for (i in 0..found.size) {
+        if (found.data[i].focus != null && found.data[i].focus.initial) { return found.data[i]; }
+    }
+    return found.size > 0 ? found.data[0] : null;
+}
+
+// Moves the focus to `node` (null: none), and its groups and context remember it (internal).
+void _ui_nav_set(*Node node) {
+    int id = node == null ? 0 : node.id;
+    int gen = node == null ? 0 : node.generation;
+    if (id == _ui_nav.node && gen == _ui_nav.gen) { return; }
+    _ui_nav.node = id;
+    _ui_nav.gen = gen;
+    _ui_nav_stop(&_ui_nav.hold);
+    if (node != null) {
+        for (*Node at = node.parent; at != null; at = at.parent) {
+            if (at.focus != null && at.focus.group) { at.focus.last = id; at.focus.last_gen = gen; }
+        }
+        _ui_nav_remember();
+    }
+    _ui_nav_touched();
+}
+
+// Notes the focused element for its context, and drops the contexts that are gone (internal).
+void _ui_nav_remember() {
+    bool noted = false;
+    for (int i = _ui_nav.memory.size - 1; i >= 0; i--) {
+        *_NavMemory entry = &_ui_nav.memory.data[i];
+        if (_ui_nav_node(entry.context, entry.context_gen) == null) { _ui_nav.memory.remove(i); continue; }
+        if (entry.context == _ui_nav.context) { entry.node = _ui_nav.node; entry.gen = _ui_nav.gen; noted = true; }
+    }
+    if (!noted && _ui_nav.context != 0) {
+        _ui_nav.memory.push(_NavMemory{_ui_nav.context, _ui_nav.context_gen, _ui_nav.node, _ui_nav.gen});
+    }
+}
+
+// What an event on `node` says about the focus: the field being typed in, and the element the
+// person touched, where the focus is from then on (internal).
+void _ui_nav_event(*Event event, *Node node) {
+    if (event.kind == 3) {
+        if (event.value != 0) { _ui_nav.typing = node.id; }
+        else if (_ui_nav.typing == node.id) { _ui_nav.typing = 0; }
+    }
+    if (_ui_nav.hooks.size == 0 || !_ui_nav_active()) { return; }
+    bool used = event.kind == 1 || event.kind == 4 || event.kind == 14 || (event.kind == 3 && event.value != 0);
+    if (used && _ui_nav_focusable(node)) { _ui_nav_set(node); }
+}
+
+// The field being typed in, or null (internal).
+*Node _ui_nav_typing() {
+    if (_ui_nav.typing <= 0 || _ui_nav.typing >= ui.by_id.size) { return null; }
+    *Node node = ui.by_id.data[_ui_nav.typing];
+    return node != null && node.kind == 5 && node.focused == 1 ? node : null;
+}
+
+// Starts or stops typing in a field, with the next commit (internal).
+void _ui_nav_field(*Node node, bool on) {
+    _ui_nav.field = node.id;
+    _ui_nav.field_gen = node.generation;
+    _ui_nav.field_value = on ? 1 : 0;
+    _ui_nav.dirty = true;
+}
+
+// ---- moving ----
+
+// An element's frame from the host; false when it is not on screen (internal).
+bool _ui_nav_rect(int id, *_NavRect out) {
+    if (!_ui_nav.has_host) { return false; }
+    *out = _NavRect{};
+    return _ui_nav.frame_of(id, &out.x, &out.y, &out.width, &out.height) != 0 && out.width > 0 && out.height > 0;
+}
+
+// Whether `node` is inside `outer` (internal).
+bool _ui_nav_inside(*Node node, *Node outer) {
+    for (*Node at = node.parent; at != null; at = at.parent) { if (at == outer) { return true; } }
+    return false;
+}
+
+// How far `to` is from `from` going toward `button`, or -1 when it is not that way: the
+// distance along the way, plus twice how much they are out of line across it. An element inside
+// the other is that way when its center is (internal).
+int _ui_nav_score(_NavRect from, _NavRect to, int button, bool nested) {
+    bool across = button == PadLeft || button == PadRight;
+    bool back = button == PadUp || button == PadLeft;
+    int a = across ? from.x : from.y;
+    int a_len = across ? from.width : from.height;
+    int b = across ? to.x : to.y;
+    int b_len = across ? to.width : to.height;
+    int distance = back ? a - (b + b_len) : b - (a + a_len);
+    if (nested) {
+        int ahead = back ? (2 * a + a_len) - (2 * b + b_len) : (2 * b + b_len) - (2 * a + a_len);
+        if (ahead <= 0) { return -1; }
+    } else if (distance < -(a_len < b_len ? a_len : b_len) / 2) { return -1; }
+    if (distance < 0) { distance = 0; }
+    int c = across ? from.y : from.x;
+    int c_len = across ? from.height : from.width;
+    int d = across ? to.y : to.x;
+    int d_len = across ? to.height : to.width;
+    int low = c > d ? c : d;
+    int high = c + c_len < d + d_len ? c + c_len : d + d_len;
+    int aside = (c_len < d_len ? c_len : d_len) - (high - low);
+    return distance + 2 * aside;
+}
+
+// The element inside `within` the focus goes to from `from` toward `button`, or null
+// (internal).
+*Node _ui_nav_toward(*Node from, _NavRect rect, int button, *Node within) {
+    List<*Node> found;
+    defer found.free();
+    _ui_nav_collect(within, &found);
+    *Node best = null;
+    int least = 0;
+    for (i in 0..found.size) {
+        *Node node = found.data[i];
+        _NavRect to;
+        if (node == from || !_ui_nav_rect(node.id, &to)) { continue; }
+        int score = _ui_nav_score(rect, to, button, _ui_nav_inside(node, from) || _ui_nav_inside(from, node));
+        if (score >= 0 && (best == null || score < least)) { best = node; least = score; }
+    }
+    return best;
+}
+
+// The neighbor FocusOptions gives by its test_id, or null (internal).
+*Node _ui_nav_given(*Node from, int button) {
+    if (from.focus == null) { return null; }
+    string name = button == PadUp ? from.focus.up : button == PadDown ? from.focus.down
+                : button == PadLeft ? from.focus.left : from.focus.right;
+    return name == null ? null : _ui_nav_named(name);
+}
+
+// Where the focus goes from `from` toward `button`: the given neighbor, else inside its own
+// groups from the innermost, else anywhere; a group it enters gives back the element it had
+// (internal).
+*Node _ui_nav_target(*Node from, int button) {
+    *Node given = _ui_nav_given(from, button);
+    if (given != null) { return given; }
+    _NavRect rect;
+    if (!_ui_nav_rect(from.id, &rect)) { return null; }
+    *Node scope = _ui_nav_scope();
+    *Node to = null;
+    for (*Node at = from.parent; at != null && at != scope && to == null; at = at.parent) {
+        if (at.focus == null || !at.focus.group) { continue; }
+        to = _ui_nav_toward(from, rect, button, at);
+        if (to == null && at.focus.trap) { return null; }
+    }
+    if (to == null) { to = _ui_nav_toward(from, rect, button, scope); }
+    if (to == null) { return null; }
+    *Node entered = null;
+    for (*Node at = to.parent; at != null && at != scope; at = at.parent) {
+        if (at.focus != null && at.focus.group && !_ui_nav_inside(from, at)) { entered = at; }
+    }
+    if (entered == null) { return to; }
+    *Node last = _ui_nav_node(entered.focus.last, entered.focus.last_gen);
+    if (last != null && _ui_nav_inside(last, entered) && _ui_nav_focusable(last)) { return last; }
+    *Node first = _ui_nav_first(entered);
+    return first != null && first.focus != null && first.focus.initial ? first : to;
+}
+
+// The element closest to where `id` is, for one that went away or was disabled (internal).
+*Node _ui_nav_nearest(int id) {
+    _NavRect was;
+    if (!_ui_nav_rect(id, &was)) { return null; }
+    List<*Node> found;
+    defer found.free();
+    _ui_nav_collect(_ui_nav_scope(), &found);
+    *Node best = null;
+    int64 least = 0;
+    for (i in 0..found.size) {
+        _NavRect to;
+        if (!_ui_nav_rect(found.data[i].id, &to)) { continue; }
+        int64 dx = (2 * to.x + to.width) - (2 * was.x + was.width);
+        int64 dy = (2 * to.y + to.height) - (2 * was.y + was.height);
+        int64 far = dx * dx + dy * dy;
+        if (best == null || far < least) { best = found.data[i]; least = far; }
+    }
+    return best;
+}
+
+// A direction: a slider changes its value to the sides, else the focus moves (internal).
+void _ui_nav_move(int button) {
+    *Node typing = _ui_nav_typing();
+    if (typing != null) { _ui_nav_field(typing, false); }
+    *Node from = _ui_nav_node(_ui_nav.node, _ui_nav.gen);
+    if (from == null || !_ui_nav_focusable(from)) { _ui_nav_touched(); return; }
+    if (from.kind == 15 && (button == PadLeft || button == PadRight)) {
+        int low = (int)from.props[33];
+        int high = (int)from.props[34];
+        int step = (int)(((int64)high - low) * 5 / 100);
+        if (step < 1) { step = 1; }
+        int64 value = from.props[32] + ((button == PadRight) != ui.rtl ? step : -step);
+        value = value < low ? low : value > high ? high : value;
+        if (value != from.props[32]) { ui_post(Event{from.id, from.generation, 14, (int)value, null, 1}); }
+        return;
+    }
+    *Node to = _ui_nav_target(from, button);
+    if (to != null) { _ui_nav_set(to); }
+}
+
+// ---- pressing ----
+
+// Does what a touch does on `node`: a press, a switch's other value, typing in a field
+// (internal).
+void _ui_nav_press(*Node node) {
+    if (node == null || !_ui_nav_focusable(node)) { return; }
+    if (node.kind == 4 || node.kind == 8) { ui_post(Event{node.id, node.generation, 1, 0, null}); }
+    else if (node.kind == 9) { ui_post(Event{node.id, node.generation, 4, node.props[18] != 0 ? 0 : 1, null, 1}); }
+    else if (node.kind == 5) { _ui_nav_field(node, true); }
+}
+
+// Stops one of the navigation's timers (internal).
+void _ui_nav_stop(*int token) {
+    if (*token == 0) { return; }
+    if (ui.has_timer_host) { ui.timer_stop(*token); }
+    *token = 0;
+}
+
+// Starts one of the navigation's timers (internal).
+void _ui_nav_start(*int token, int ms, bool repeat) {
+    _ui_nav_stop(token);
+    if (!ui.has_timer_host) { return; }
+    *token = ++ui.next_timer;
+    ui.timer_start(*token, ms, repeat);
+}
+
+// Lets go of the held direction and of a press being held (internal).
+void _ui_nav_release() {
+    _ui_nav_stop(&_ui_nav.repeat);
+    _ui_nav_stop(&_ui_nav.hold);
+    _ui_nav.held = 0;
+    _ui_nav.stick = 0;
+    // A stick already tilted has to come back before it moves the focus.
+    *_UiPad pad = _ui_pads.shown.connected ? _ui_pad(_ui_pads.active) : null;
+    _ui_nav.latched = pad != null && _ui_nav_tilt(pad.lx, pad.ly) >= kNavRearm;
+}
+
+// How far a stick is tilted, on its larger axis (internal).
+float _ui_nav_tilt(float x, float y) {
+    float ax = x < 0 ? -x : x;
+    float ay = y < 0 ? -y : y;
+    return ax > ay ? ax : ay;
+}
+
+// Whether the navigation takes `button` now (internal).
+bool _ui_nav_takes(int button) {
+    bool mine = button == PadSouth || button == PadEast || (button >= PadUp && button <= PadRight);
+    return mine && _ui_nav_active();
+}
+
+// Runs a button or key the navigation took: `extra` has 1 down, 2 it shows a hidden focus and
+// does nothing else, 4 a key, which repeats by itself (internal).
+bool _ui_dispatch_nav_event(*Event event) { return _ui_nav.linked && _ui_nav.on_input(event); }
+
+// The same, with the engine (internal).
+bool _ui_nav_input(*Event event) {
+    int button = event.value;
+    bool way = button >= PadUp && button <= PadRight;
+    if ((event.extra & 1) == 0) {
+        if (way && _ui_nav.held == button) { _ui_nav_stop(&_ui_nav.repeat); _ui_nav.held = 0; }
+        if (button == PadSouth && _ui_nav.hold != 0) {
+            _ui_nav_stop(&_ui_nav.hold);
+            _ui_nav_press(_ui_nav_node(_ui_nav.hold_node, _ui_nav.hold_gen));
+        }
+        return true;
+    }
+    if (!_ui_nav_active()) { return false; }
+    // The system's alert is over the app and is not the navigation's.
+    if (ui.alerts.size > 0) { return true; }
+    if (button == PadEast) {
+        *Node typing = _ui_nav_typing();
+        if (typing != null) { _ui_nav_field(typing, false); return true; }
+        return ui_back();
+    }
+    if ((event.extra & 2) != 0) { _ui_nav_touched(); return true; }
+    if (button == PadSouth) {
+        *Node node = _ui_nav_node(_ui_nav.node, _ui_nav.gen);
+        if (node != null && node.has_on_long_press && ui.has_timer_host && (event.extra & 4) == 0) {
+            _ui_nav.hold_node = node.id;
+            _ui_nav.hold_gen = node.generation;
+            _ui_nav_start(&_ui_nav.hold, kNavLongPress, false);
+            return true;
+        }
+        _ui_nav_press(node);
+        return true;
+    }
+    if ((event.extra & 4) == 0) {
+        _ui_nav.held = button;
+        _ui_nav_start(&_ui_nav.repeat, kNavDelay, false);
+    }
+    _ui_nav_move(button);
+    return true;
+}
+
+// Runs the navigation's timer with `token`; false when it is not one of them (internal).
+bool _ui_nav_timer(int token) { return token != 0 && _ui_nav.linked && _ui_nav.on_timer(token); }
+
+// The same, with the engine (internal).
+bool _ui_nav_tick(int token) {
+    if (token == _ui_nav.hold) {
+        _ui_nav.hold = 0;
+        ui_post(Event{_ui_nav.hold_node, _ui_nav.hold_gen, 20, 0, null});
+        return true;
+    }
+    if (token != _ui_nav.repeat) { return false; }
+    // Each repeat arms the next one, so it is the first's 400 ms and then every 90.
+    _ui_nav.repeat = 0;
+    if (_ui_nav.held == 0 || !_ui_nav_active()) { return true; }
+    _ui_nav_start(&_ui_nav.repeat, kNavRepeat, false);
+    _ui_nav_move(_ui_nav.held);
+    return true;
+}
+
+// The left stick, before its dead zone, as a direction: past 0.6 it moves, on its larger axis,
+// and it moves again after coming back under 0.4. `woke`: this tilt shows a hidden focus
+// (internal).
+void _ui_nav_stick(float x, float y, bool woke) {
+    if (_ui_nav.hooks.size > 0) { _ui_nav.on_stick(x, y, woke); }
+}
+
+// The same, with the engine (internal).
+void _ui_nav_tilted(float x, float y, bool woke) {
+    float tilt = _ui_nav_tilt(x, y);
+    if (tilt < kNavRearm) {
+        _ui_nav.latched = false;
+        if (_ui_nav.stick != 0) {
+            int was = _ui_nav.stick;
+            _ui_nav.stick = 0;
+            ui_post(Event{0, 0, 25, was, null, 0});
+        }
+        return;
+    }
+    // Tilted already when the navigation came on, or to show the focus: it does not move it.
+    if (woke || !_ui_nav_active()) { _ui_nav.latched = true; return; }
+    if (tilt < kNavTilt || _ui_nav.latched || _ui_nav.stick != 0) { return; }
+    _ui_nav.stick = tilt == x || tilt == -x ? (x < 0 ? PadLeft : PadRight) : (y < 0 ? PadUp : PadDown);
+    ui_post(Event{0, 0, 25, _ui_nav.stick, null, 1});
+}
+
+// The host's side: a key went down (each repeat too) that stands for `button`: the arrows for
+// PadUp to PadRight, Enter for PadSouth, Escape for PadEast. True when the navigation took it:
+// the host does nothing else with it. A host does not send the keys of a field being typed in.
+// -1 only asks whether the navigation is on.
+bool ui_event_key(int button) {
+    if (button < 0) { return ui != null && _ui_nav_active(); }
+    if (ui == null || !_ui_nav_takes(button) || _ui_nav_typing() != null || ui.alerts.size > 0) { return false; }
+    bool woke = _ui_nav_hidden();
+    ui_event_input_kind(InputKeyboard);
+    if (button == PadEast) { return ui_back(); }
+    ui_post(Event{0, 0, 25, button, null, woke ? 7 : 5});
+    return true;
+}

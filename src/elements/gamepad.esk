@@ -1,0 +1,344 @@
+// Gamepads and what the person is using: use_gamepad, use_gamepad_button, use_input_kind.
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+//
+// The hosts report raw input (ui_event_gamepad and the calls after it). The dead zones, the
+// triggers as buttons and the choice of the active pad are here, the same on every platform.
+
+// A gamepad's buttons by position, not by the letter on them: PadSouth is A on Xbox, the cross
+// on PlayStation and B on Nintendo.
+enum PadButton { PadSouth, PadEast, PadWest, PadNorth, PadL1, PadR1, PadL2, PadR2, PadL3, PadR3,
+    PadUp, PadDown, PadLeft, PadRight, PadMenu, PadView }
+
+// What a gamepad is (Gamepad.kind), so the app draws the right symbols.
+enum PadKind { PadNone, PadGeneric, PadXbox, PadPlayStation, PadNintendo, PadQuest }
+
+// The active gamepad (use_gamepad): the sticks from -1 to 1 (right and down are positive, as
+// on the screen), the triggers from 0 to 1, and the buttons as bits, 1 << PadButton: `down`
+// held now, `pressed` and `released` the ones that changed since the last end_frame.
+struct Gamepad { bool connected; int kind; float left_x; float left_y; float right_x; float right_y;
+    float left_trigger; float right_trigger; int down; int pressed; int released; }
+
+// What the person used last (use_input_kind).
+enum InputKind { InputTouch, InputPointer, InputKeyboard, InputGamepad }
+
+// A connected pad as its host reports it: its raw axes and its buttons, the triggers' too
+// (`digital` has the ones the host reports as buttons) (internal).
+struct _UiPad { int id; int kind; float lx; float ly; float rx; float ry; float lt; float rt; int down; int digital; }
+
+// A use_gamepad_button handler (internal).
+struct _PadHandler { fn(int, bool)->void handler; bool removed; }
+
+// The pads' state, one per process, reset when the runtime shuts down (internal).
+struct _UiPads {
+    List<_UiPad> pads;
+    // The active pad's id, when Gamepad.connected.
+    int active;
+    Gamepad shown;
+    // The mounted use_gamepad hooks: a press is kept in `pressed` only while there is one.
+    int users;
+    // The buttons held that the focus navigation took: the app never sees them.
+    int taken;
+    List<*_PadHandler> handlers;
+    // Bumped when the active pad's `connected` or `kind` changes, for use_gamepad.
+    *Signal<int> connection;
+    *Signal<int> input;
+}
+
+_UiPads _ui_pads;
+
+#ifdef UI_TEST
+// The simulated pad's id (src/core/_driver/pad.esk), which no host uses.
+const int kDriverPad = -7;
+#endif
+
+// A stick's dead zone, the trigger's, the tilt that counts as using a stick, and where a
+// trigger goes down and comes up as a button.
+const float kPadStick = 0.15;
+const float kPadTrigger = 0.05;
+const float kPadUsed = 0.3;
+const float kPadTriggerDown = 0.5;
+const float kPadTriggerUp = 0.35;
+
+// Starts the pads' state with the runtime: phones start as touch, the rest as a pointer
+// (internal).
+void _ui_pads_init() {
+    _ui_pads.connection = signal_new<int>(0);
+#if defined(__ANDROID__) || defined(TARGET_OS_IOS)
+    _ui_pads.input = signal_new<int>(InputTouch);
+#else
+    _ui_pads.input = signal_new<int>(InputPointer);
+#endif
+}
+
+// Frees it (internal).
+void _ui_pads_shutdown() {
+    _ui_pads.pads.free();
+    _ui_pads.handlers.free();
+    _ui_pads.connection.free();
+    _ui_pads.input.free();
+    _ui_pads = _UiPads{};
+}
+
+// The active gamepad, the one used last. The pointer stays valid while the scope is mounted
+// and its fields are the current ones: read them in use_frame and call end_frame when done.
+// Moving a stick or pressing a button does not render the scope again; a pad connecting,
+// leaving or changing kind does. While use_focus_navigation is on, the d-pad, PadSouth and
+// PadEast belong to it and are not in `down`, `pressed` or `released`.
+*Gamepad use_gamepad() {
+    static int tag;
+    *Slot slot = ui_slot(15, &tag);
+    if (slot.data == null) {
+        slot.data = &_ui_pads;
+        // What was pressed before (the button that opened the game) is not the game's.
+        if (_ui_pads.users == 0) { _ui_pads.shown.pressed = 0; _ui_pads.shown.released = 0; }
+        _ui_pads.users++;
+        slot.dispose = void() { _ui_pads.users--; };
+    }
+    _ui_pads.connection.get();
+    return &_ui_pads.shown;
+}
+
+// Clears `pressed` and `released`: call it at the end of the use_frame that read them.
+void Gamepad_end_frame(*Gamepad self) { self.pressed = 0; self.released = 0; }
+
+// Whether `button` (a PadButton) is held.
+bool Gamepad_is_down(*Gamepad self, int button) { return (self.down & (1 << button)) != 0; }
+
+// Whether `button` (a PadButton) went down since the last end_frame, even if it is up again.
+bool Gamepad_was_pressed(*Gamepad self, int button) { return (self.pressed & (1 << button)) != 0; }
+
+// Removes a use_gamepad_button handler (internal).
+void _ui_drop_pad_handler(*_PadHandler entry) {
+    if (entry.removed) { return; }
+    entry.removed = true;
+    for (int i = _ui_pads.handlers.size - 1; i >= 0; i--) {
+        if (_ui_pads.handlers.data[i] == entry) { _ui_pads.handlers.remove(i); break; }
+    }
+}
+
+// Frees an escaping closure of type fn(int, bool)->void.
+void ui_release_pad(escaping fn(int, bool)->void callback) { free_closure(callback); }
+
+// `handler(button, down)` each time a button of the active gamepad (a PadButton) goes down or
+// comes up while the scope is mounted: L1 and R1 to change tabs, PadMenu to pause. Not the
+// buttons use_focus_navigation takes while it is on (the d-pad, PadSouth, PadEast).
+void use_gamepad_button(escaping fn(int, bool)->void handler) {
+    static int tag;
+    *Slot slot = ui_slot(16, &tag);
+    *_PadHandler entry = (*_PadHandler)slot.data;
+    if (entry == null) {
+        entry = alloc<_PadHandler>(1);
+        entry.handler = handler;
+        slot.data = entry;
+        _ui_pads.handlers.push(entry);
+        slot.dispose = void() { _ui_drop_pad_handler(entry); ui_release_pad(entry.handler); free(entry); };
+        return;
+    }
+    ui_release_pad(entry.handler);
+    entry.handler = handler;
+}
+
+// What the person used last (an InputKind); reading it in a render subscribes. Before any
+// input it is InputTouch on a phone and InputPointer elsewhere.
+int use_input_kind() { return _ui_pads.input.get(); }
+
+// The host's side: the person used `kind` (an InputKind). A mouse counts when it really
+// moves.
+void ui_event_input_kind(int kind) {
+    if (kind < InputTouch || kind > InputGamepad || _ui_pads.input.value == kind) { return; }
+    _ui_pads.input.set(kind);
+    _ui_nav_touched();
+}
+
+// Runs the use_gamepad_button handlers for a button event (internal).
+bool _ui_dispatch_pad_event(*Event event) {
+    List<*_PadHandler> entries;
+    defer entries.free();
+    for (i in 0.._ui_pads.handlers.size) { entries.push(_ui_pads.handlers.data[i]); }
+    for (i in 0..entries.size) {
+        if (!entries.data[i].removed) { entries.data[i].handler(event.value, event.extra != 0); }
+    }
+    return entries.size > 0;
+}
+
+// The pad with the host's id, or null (internal). The pointer is valid until a pad connects.
+*_UiPad _ui_pad(int id) {
+    for (i in 0.._ui_pads.pads.size) {
+        if (_ui_pads.pads.data[i].id == id) { return &_ui_pads.pads.data[i]; }
+    }
+    return null;
+}
+
+// Whether `id` is the active pad (internal).
+bool _ui_pad_active(int id) { return _ui_pads.shown.connected && _ui_pads.active == id; }
+
+// A button of the active pad changed: the navigation takes it, or the app sees it. `woke`: it
+// is the press that shows a focus that was hidden (internal).
+void _ui_pad_change(int button, bool down, bool woke) {
+    int bit = 1 << button;
+    *Gamepad pad = &_ui_pads.shown;
+    if (down && _ui_nav_takes(button)) {
+        _ui_pads.taken |= bit;
+        ui_post(Event{0, 0, 25, button, null, woke ? 3 : 1});
+        return;
+    }
+    if (!down && (_ui_pads.taken & bit) != 0) {
+        _ui_pads.taken &= ~bit;
+        ui_post(Event{0, 0, 25, button, null, 0});
+        return;
+    }
+    if (down) {
+        pad.down |= bit;
+        if (_ui_pads.users > 0) { pad.pressed |= bit; }
+    } else {
+        if ((pad.down & bit) == 0) { return; }
+        pad.down &= ~bit;
+        if (_ui_pads.users > 0) { pad.released |= bit; }
+    }
+    if (_ui_pads.handlers.size > 0) { ui_post(Event{0, 0, 24, button, null, down ? 1 : 0}); }
+}
+
+// Lets go of everything the active pad holds: its buttons come up and its axes go to 0
+// (internal).
+void _ui_pad_release() {
+    *Gamepad pad = &_ui_pads.shown;
+    _ui_nav_release();
+    for (button in 0..PadView + 1) {
+        if (((pad.down | _ui_pads.taken) & (1 << button)) != 0) { _ui_pad_change(button, false, false); }
+    }
+    pad.left_x = 0; pad.left_y = 0; pad.right_x = 0; pad.right_y = 0;
+    pad.left_trigger = 0; pad.right_trigger = 0;
+}
+
+// Makes the pad `id` the active one, or none is with `connected` false (internal).
+void _ui_pad_activate(int id, int kind, bool connected) {
+    if (connected && _ui_pad_active(id) && _ui_pads.shown.kind == kind) { return; }
+    if (!connected || !_ui_pad_active(id)) { _ui_pad_release(); }
+    _ui_pads.active = id;
+    if (_ui_pads.shown.connected == connected && _ui_pads.shown.kind == kind) { return; }
+    _ui_pads.shown.connected = connected;
+    _ui_pads.shown.kind = kind;
+    _ui_pads.connection.set(_ui_pads.connection.value + 1);
+}
+
+// The app left the foreground: every pad lets go (internal).
+void _ui_pads_inactive() {
+    _ui_pad_release();
+    for (i in 0.._ui_pads.pads.size) {
+        *_UiPad pad = &_ui_pads.pads.data[i];
+        *pad = _UiPad{id: pad.id, kind: pad.kind};
+    }
+}
+
+// The host's side: the pad `id` (the host's number for it) of a PadKind connected or left.
+void ui_event_gamepad(int id, int kind, bool connected) {
+    if (kind <= PadNone || kind > PadQuest) { kind = PadGeneric; }
+    if (connected) {
+        *_UiPad pad = _ui_pad(id);
+        if (pad == null) { _ui_pads.pads.push(_UiPad{id: id, kind: kind}); } else { pad.kind = kind; }
+        if (!_ui_pads.shown.connected || _ui_pad_active(id)) { _ui_pad_activate(id, kind, true); }
+        return;
+    }
+    for (int i = _ui_pads.pads.size - 1; i >= 0; i--) {
+        if (_ui_pads.pads.data[i].id == id) { _ui_pads.pads.remove(i); }
+    }
+    if (!_ui_pad_active(id)) { return; }
+    if (_ui_pads.pads.size == 0) { _ui_pad_activate(0, PadNone, false); return; }
+    _UiPad next = _ui_pads.pads.data[_ui_pads.pads.size - 1];
+    _ui_pad_activate(next.id, next.kind, true);
+}
+
+// The person used the pad: it is the active one. True when the press only shows the focus
+// (internal).
+bool _ui_pad_used(*_UiPad pad) {
+    bool woke = _ui_nav_hidden();
+    _ui_pad_activate(pad.id, pad.kind, true);
+    ui_event_input_kind(InputGamepad);
+    return woke;
+}
+
+// Sets a pad's button, a trigger's included (internal).
+void _ui_pad_set(int id, int button, bool down) {
+    *_UiPad pad = _ui_pad(id);
+    int bit = 1 << button;
+    if (((pad.down & bit) != 0) == down) { return; }
+    if (!down) {
+        pad.down &= ~bit;
+        if (_ui_pad_active(id)) { _ui_pad_change(button, false, false); }
+        return;
+    }
+    pad.down |= bit;
+    _ui_pad_change(button, true, _ui_pad_used(pad));
+}
+
+// Whether a pad's input is dropped, as while the app is not in the foreground; `ui agent`'s pad
+// works there too (internal).
+bool _ui_pad_ignored(int id) {
+#ifdef UI_TEST
+    if (id == kDriverPad) { return false; }
+#endif
+    return ui.inactive;
+}
+
+// The host's side: a button (a PadButton) of the pad `id` went down or came up. A host sends
+// PadL2 and PadR2 here only for a pad whose triggers are not axes.
+void ui_event_gamepad_button(int id, int button, bool down) {
+    if (button < PadSouth || button > PadView || _ui_pad_ignored(id)) { return; }
+    if (_ui_pad(id) == null) { ui_event_gamepad(id, PadGeneric, true); }
+    *_UiPad pad = _ui_pad(id);
+    if (button == PadL2 || button == PadR2) {
+        int bit = 1 << button;
+        if (down) { pad.digital |= bit; } else { pad.digital &= ~bit; }
+        ui_event_gamepad_axes(id, pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt);
+        return;
+    }
+    _ui_pad_set(id, button, down);
+}
+
+// A stick's length (internal).
+float _ui_pad_length(float x, float y) { return (float)sqrt((double)(x * x + y * y)); }
+
+// A stick's axis with the dead zone taken out: the value starts at 0 past it, and the stick's
+// length is 1 at most (internal).
+float _ui_pad_stick(float value, float length) {
+    if (length <= kPadStick) { return 0; }
+    float out = (length - kPadStick) / (1 - kPadStick);
+    return value / length * (out > 1 ? 1 : out);
+}
+
+// A trigger with its dead zone taken out (internal).
+float _ui_pad_trigger(float value) {
+    float out = (value - kPadTrigger) / (1 - kPadTrigger);
+    return out < 0 ? 0 : out > 1 ? 1 : out;
+}
+
+// Whether a trigger counts as down, with the hysteresis of `was` (internal).
+bool _ui_pad_pulled(float value, bool was) { return value >= (was ? kPadTriggerUp : kPadTriggerDown); }
+
+// The host's side: the pad's axes as the device gives them, with no dead zone; the sticks from
+// -1 to 1, right and down positive, and the triggers from 0 to 1.
+void ui_event_gamepad_axes(int id, float lx, float ly, float rx, float ry, float lt, float rt) {
+    if (_ui_pad_ignored(id)) { return; }
+    if (_ui_pad(id) == null) { ui_event_gamepad(id, PadGeneric, true); }
+    *_UiPad pad = _ui_pad(id);
+    pad.lx = lx; pad.ly = ly; pad.rx = rx; pad.ry = ry; pad.lt = lt; pad.rt = rt;
+    if ((pad.digital & (1 << PadL2)) != 0) { lt = 1; }
+    if ((pad.digital & (1 << PadR2)) != 0) { rt = 1; }
+    bool l2 = _ui_pad_pulled(lt, (pad.down & (1 << PadL2)) != 0);
+    bool r2 = _ui_pad_pulled(rt, (pad.down & (1 << PadR2)) != 0);
+    float left = _ui_pad_length(lx, ly);
+    float right = _ui_pad_length(rx, ry);
+    // A stick at rest is never quite still: only a real tilt makes a pad the one in use.
+    bool woke = left > kPadUsed || right > kPadUsed ? _ui_pad_used(pad) : false;
+    _ui_pad_set(id, PadL2, l2);
+    _ui_pad_set(id, PadR2, r2);
+    if (!_ui_pad_active(id)) { return; }
+    *Gamepad shown = &_ui_pads.shown;
+    shown.left_x = _ui_pad_stick(lx, left);
+    shown.left_y = _ui_pad_stick(ly, left);
+    shown.right_x = _ui_pad_stick(rx, right);
+    shown.right_y = _ui_pad_stick(ry, right);
+    shown.left_trigger = _ui_pad_trigger(lt);
+    shown.right_trigger = _ui_pad_trigger(rt);
+    _ui_nav_stick(lx, ly, woke);
+}

@@ -15,6 +15,7 @@ void ui_set_insets(Insets insets) {
 // handlers run.
 void ui_set_active(bool active) {
     if (ui.inactive == !active) { return; }
+    if (!active) { _ui_pads_inactive(); }
     ui.inactive = !active;
     ui.environment.set(ui.environment.value + 1);
     ui_post(Event{0, 0, 19, active ? 1 : 0, null});
