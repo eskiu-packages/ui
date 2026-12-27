@@ -43,9 +43,9 @@ final class UiDriver {
             View view = entry.getValue();
             view.getLocationInWindow(at);
             // Shown, and some of it inside the window and every scroll above it: a row scrolled
-            // away is not visible.
+            // away is not visible (the groups do not clip their children, so the scrolls are asked).
             boolean visible = view.isShown();
-            if (visible && view.getWidth() > 0 && view.getHeight() > 0) visible = view.getGlobalVisibleRect(new android.graphics.Rect());
+            if (visible && view.getWidth() > 0 && view.getHeight() > 0) visible = view.getGlobalVisibleRect(new android.graphics.Rect()) && UiPads.frameOf(entry.getKey())[0] == 1;
             else if (visible) visible = at[0] >= 0 && at[1] >= 0 && at[0] <= view.getRootView().getWidth() && at[1] <= view.getRootView().getHeight();
             rows.append(entry.getKey()).append(' ').append(at[0] / d).append(' ').append(at[1] / d).append(' ')
                 .append(view.getWidth() / d).append(' ').append(view.getHeight() / d).append(' ')
