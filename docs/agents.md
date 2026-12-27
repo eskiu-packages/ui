@@ -80,9 +80,9 @@ standard error (`ui: the build has warnings:` and the compiler's lines), or with
 
 What is inside an element that matched by its accessible name is part of it, as a screen
 reader reads it: a `Checkbox("Agree", …)` is one match for `Agree`, not the pressable and its
-label's text. Two or more matches is an error naming them; give one a `test_id`. A `test_id` is only for
-tests and the driver: it is not the accessibility label, a screen reader never hears it, and
-a release build ignores it.
+label's text. Two or more matches is an error naming them; give one a `test_id`. A `test_id` is for
+tests, the driver and the focus navigation (`ui_focus`, `FocusOptions`): it is not the
+accessibility label and a screen reader never hears it.
 
 ```eskiu
 ButtonWith(Style{test_id: "add"}, "Add") { count.set(count.get() + 1); }
@@ -112,6 +112,10 @@ does not build, its errors come first as [JSON diagnostics](#diagnostics-as-json
 | `type ID TEXT` | the field's text becomes TEXT, as the platform's edit (it replaces what was there) |
 | `scroll ID DY` | the scroll at or around ID moves by DY points from where it is, down (negative: up); the answer is the offset it ended at, so `scroll list 0` does nothing |
 | `back` | the platform's back: the newest modal closes, else a `use_back` handler or the router goes back |
+| `pad connect KIND` / `pad disconnect` | a simulated gamepad: `generic`, `xbox`, `playstation`, `nintendo` or `quest` |
+| `pad press BUTTON`, `pad down BUTTON`, `pad up BUTTON` | a button by position: `south`, `east`, `west`, `north`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`, `up`, `down`, `left`, `right`, `menu`, `view`; held with `down`, it repeats as the clock moves. It connects a pad when there is none |
+| `pad stick left\|right X Y`, `pad trigger left\|right V` | a stick from -1 to 1 (right and down are positive), a trigger from 0 to 1 |
+| `focus` | whether the focus navigation is on, whether the focus shows, and the element that has it |
 | `state` | the signals of each scope that has some, the router's routes, open modals, timers, display frames, fetches, the clock |
 | `logs` | what the app printed and the errors and warnings the core reported |
 | `clock +MS` | moves the driver's clock MS milliseconds, running each timer and frame on the way |
@@ -191,6 +195,17 @@ answers once what it caused has rendered.
 $ ui agent ios back
 back: handled
 ```
+
+### pad, focus
+
+```
+$ ui agent web "pad press down" "pad press south" focus
+pad connected, buttons down 0x0
+pad connected, buttons down 0x0
+focus on: Pressable #18 [row0]
+```
+
+A tap counts as a touch: it hides the focus, and the first press after it only shows it again.
 
 ### state
 
@@ -395,7 +410,7 @@ A request is one JSON object, `{"op": "tap", "target": "add"}`, `{"op": "type", 
 "ms": 500}` (or `"settle": true`, `"real": true`), `{"op": "hello", "clock": "virtual"}`; the
 answer is one JSON object with `"ok"` and `"op"`, and `"error"` when it failed.
 
-The core answers `tree`, `state`, `back` and `hello` itself. For the others it answers with a
+The core answers `tree`, `state`, `back`, `pad`, `focus` and `hello` itself. For the others it answers with a
 directive for the host, `{"host": "tap", "node": 4, "kind": 4}`; the host does its part and
 passes its result to `ui_driver_done`, which answers the request. A host carries `tap`,
 `type`, `scroll` (its result the new offset), `layout` (a line per view: `ID X Y WIDTH HEIGHT

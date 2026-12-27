@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Gamepads: `use_gamepad` (sticks, triggers and buttons for a `use_frame`), `use_gamepad_button`,
+  and `use_input_kind` (touch, pointer, keyboard or gamepad, the last one used). On iOS, macOS,
+  Android, Windows (XInput) and the web; not on Linux yet.
+- `use_focus_navigation`: the whole app by d-pad, left stick or arrow keys, on every host.
+  `ui_focus_next`, `ui_on_focus`, `ui_focus`, `FocusGroup` and `ui_focus_ring` shape it. An app that
+  does not call it works as before.
+- `ui agent` and `ui test`: `pad` (a simulated gamepad), `focus` and `expect ID focused`.
+
+### Changed
+
+- A `test_id` is kept in release builds too: `ui_focus` and `FocusOptions` name elements by it.
+- A host defines `ui_host_frame_of` ([hosts](docs/hosts.md#writing-a-host)).
+- `ui test`: after `clock real`, an `expect` that does not hold is asked again for up to 2 seconds.
+- A driver's `tap` counts as a touch for `use_input_kind`.
+
+### Fixed
+
+- On Linux, announcing a text could crash the app when GTK's accessibility backend is not AT-SPI.
+- Two hosts of one project on the same machine (`ui agent macos` and `ui agent linux`) had the same
+  driver port, so one answered for the other.
+- `layout` and `expect ID hidden` said that rows a scroll cuts off show, on macOS 27 and Android;
+  on Linux they were behind a scroll made just before.
+
 ## [0.9.0] - 2026-12-25
 
 ### Added

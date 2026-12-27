@@ -6,7 +6,7 @@ The tools find the compiler through `ESKIUC` (`ESKIUC_SELF` for the self-hosted 
 ## The model tests
 
 `tests/model/` runs the runtime against a recording renderer: one file per area
-(`scheduler`, `memory`, `identity`, `elements`, `lists`, `system`, `apps`, `errors`), with
+(`scheduler`, `memory`, `identity`, `elements`, `lists`, `system`, `input`, `apps`, `errors`), with
 shared helpers in `support.esk` and the cases called from `main.esk`. Each case checks the
 commits and events, and ends with no allocation left. The `errors` cases run through a host
 mirror that counts any op on an id the host does not hold, so a recovered error must leave
@@ -75,7 +75,8 @@ With no host it runs on each one this machine has: the web needs emcc and Chrome
 others are reported as skipped. Each file starts the app afresh (a new process, a new page on
 the web) through `ui serve HOST`, which `ui test` starts when it is not running and stops
 after, and takes the driver's clock, so a test never sleeps: what an op causes has rendered
-when it answers, and time moves only with `clock`. `--verbose` prints each step and its
+when it answers, and time moves only with `clock`. After `clock real` an expectation is asked
+again for up to 2 seconds, since what it waits for may be on its way. `--verbose` prints each step and its
 answer; `--keep` leaves `ui serve` running; `--perf FILE` writes what `perf` says after each
 test (cold start, frame times, memory) into FILE, by host and test.
 
@@ -95,7 +96,7 @@ word with blanks is written in double quotes (`"Open sheet"`, with `\"` and `\\`
 
 | Step | Does |
 |---|---|
-| an op | one of `ui agent`'s ops as it takes them: `tap ID`, `type ID TEXT`, `scroll ID DY`, `back`, `clock +MS`, `clock settle`, `clock real`, `screenshot FILE`, `tree`, `layout`, `state`, `logs`, `perf`. The last argument is the rest of the line (`type title Milk bread`) |
+| an op | one of `ui agent`'s ops as it takes them: `tap ID`, `type ID TEXT`, `scroll ID DY`, `back`, `pad ...`, `focus`, `clock +MS`, `clock settle`, `clock real`, `screenshot FILE`, `tree`, `layout`, `state`, `logs`, `perf`. The last argument is the rest of the line (`type title Milk bread`) |
 | `repeat N STEP` | the step N times |
 | `expect ID exists` | an element is in the tree |
 | `expect ID missing` | no element is (an unmounted row, a closed sheet) |
@@ -103,6 +104,7 @@ word with blanks is written in double quotes (`"Open sheet"`, with `\"` and `\\`
 | `expect ID prop NAME VALUE` | a prop the app set (`tree` leaves out defaults: `background "#ff0000ff"`, `radius 8`, `on 1`), or a member of the element (`label`, `placeholder`, `key`) |
 | `expect ID frame X Y W H [±TOL] [in OTHER]` | the frame the host laid out, in points from the window's top left or OTHER's; `_` takes any value; each within TOL, 1 by default (`+-2` works too) |
 | `expect ID visible` / `expect ID hidden` | whether the element shows, as `layout` says: laid out, and some of it inside the window and every scroll or clip above it |
+| `expect ID focused` | the focus navigation's focus shows on the element |
 | `expect state PATH VALUE` | a member of `state` (`modals`, `timers`, `fetches`, `frames`, `clock`, `now`; `routes` as `/ > /places/2`), or `SCOPE.N`, the Nth signal of a scope: SCOPE is its test_id, its component name or its path as `ui agent state` prints it |
 | `expect screenshot NAME [T%]` | the window against `screenshots/NAME.HOST.png` next to the test; at most T% of the pixels (0.1% by default) may differ by more than 24 of 255 in a channel. A missing reference is recorded and passes (commit it); `--update` records them all again. Opt in: a test has none unless it says so |
 
@@ -134,14 +136,15 @@ browser's, to test right to left: `ui test web --locale ar tests/rtl`.
 `examples/counter`, `tests/bench` and `tests/checks` have UI tests. `tests/checks` holds a
 scene for each behavior an audit found broken (the theme changed from a handler, touch
 targets, a plain field in the dark theme, a router's root without `/`, screens under the top
-one, a broken image, rows a scroll cuts off, right to left); CI runs it on the web, its
+one, a broken image, rows a scroll cuts off, right to left, a whole scene used with a simulated
+gamepad); CI runs it on the web, its
 `tests/rtl` with `--locale ar`.
 
 ## The hosts
 
 | Command | Checks |
 |---|---|
-| `python3 tools/build_web.py` then `node tests/web.mjs` | the wasm module against a recording DOM; the build fails when the test module (every example and the whole kit) passes 240 KiB |
+| `python3 tools/build_web.py` then `node tests/web.mjs` | the wasm module against a recording DOM; the build fails when the test module (every example and the whole kit) passes 272 KiB |
 | `python3 tools/check_ios.py` | a booted simulator (`DEVICE` picks one) |
 | `python3 tools/check_android.py` | a booted arm64 device or emulator (`ANDROID_SERIAL`), SDK 35, NDK 28.2 |
 | `python3 tools/check_native.py` | the native example on the simulator and the Android device: module events, a view's props and events |

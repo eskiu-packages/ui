@@ -20,7 +20,7 @@ node id (`u32`):
 | 7 | listen | nothing: the node now has a handler |
 | 8 | unlisten | nothing |
 | 9 | string prop | prop `u8` (1 label, 2 placeholder, 3 image source, 4 native view type, 5 font file, 6 grid columns, 7 grid rows: a track list such as `80 1fr auto`), length `u32`, the bytes, a NUL |
-| 10 | command | the id is a request id, not a node: command `u8` (1 alert: title, message, then the buttons; 2 open a URL; 3 the web's history: `push` route, `replace` route, `back`, `reset` routes...; 4 hide the keyboard; 5 share: text, URL; 6 copy: text; 7 paste, answered by `ui_dispatch_answer`; 8 haptic: its kind; 9 announce: text; 10 fetch: URL, method, headers, body, timeout, whether there is a body, answered by `ui_dispatch_fetch`; 11 splash: `1` hold it, `0` hide it; 12 asset updates, the web only ([updates](updates.md)): `fetch` URL, hash, path, answered by `ui_dispatch_answer` with `""` or why not; `ready` version, then `PATH HASH` per file; `apply`), count `u8`, then that many strings, each a length `u32`, the bytes and a NUL |
+| 10 | command | the id is a request id, not a node: command `u8` (1 alert: title, message, then the buttons; 2 open a URL; 3 the web's history: `push` route, `replace` route, `back`, `reset` routes...; 4 hide the keyboard; 5 share: text, URL; 6 copy: text; 7 paste, answered by `ui_dispatch_answer`; 8 haptic: its kind; 9 announce: text; 10 fetch: URL, method, headers, body, timeout, whether there is a body, answered by `ui_dispatch_fetch`; 11 splash: `1` hold it, `0` hide it; 12 asset updates, the web only ([updates](updates.md)): `fetch` URL, hash, path, answered by `ui_dispatch_answer` with `""` or why not; `ready` version, then `PATH HASH` per file; `apply`; 13 the words of `ui_set_words`; 14 scroll to show an element: its node id, the margin in points, done once the commit is laid out), count `u8`, then that many strings, each a length `u32`, the bytes and a NUL |
 | 11 | named prop | a native view's prop: the name (length `u32`, bytes, NUL), then the value (the same) |
 
 A native view gets its type as string prop 4 when it is created (again if it changes), then
@@ -80,6 +80,7 @@ it into `Mutation` records for tests and tools.
 | | | 47 | cover: an image fills its box, cropped (1), or fits in it (0) |
 | | | 48 | pixelated: an image scales without smoothing (1) |
 | | | 92, 93 | hue (degrees; 0) and saturation (percent; 100) of an image, one matrix over its sRGB channels (`hosts/image_color.h`) |
+| | | 94 to 97 | the focus ring on the element: width (0: none), color (RGBA), gap from the element, inner radius (points; 0: square). The width comes last, once the others are in |
 | | | 49 | long press listener (1: report a long press) |
 | | | 50 | gradient end color (RGBA, 0: none), from the background color |
 | | | 51 | gradient angle (degrees, as CSS; 180 top to bottom) |
@@ -142,6 +143,11 @@ The host calls the bridge, on the UI thread:
 | `ui_report_insets(top, right, bottom, left, keyboard)`, `ui_report_window(w, h, scale)`, `ui_report_active(active)`, `ui_report_link(url)` | the environment |
 | `ui_report_data_dir(path)` | the app's data directory, before `ui_start` |
 | `ui_report_appearance(dark)`, `ui_report_accessibility(reader, reduce_motion, font_scale)`, `ui_report_locale(tag, rtl)` | the system's settings |
+| `ui_dispatch_gamepad(pad, kind, connected)` | a gamepad connected (its PadKind) or left; `pad` is an id of the host's |
+| `ui_dispatch_gamepad_button(pad, button, down)` | a PadButton went down (1) or came up (0) |
+| `ui_dispatch_gamepad_axes(pad, lx, ly, rx, ry, lt, rt)` | the sticks from -1 to 1, right and down positive, and the triggers from 0 to 1, as the pad gives them: the dead zones, the triggers as buttons and the active pad are the core's |
+| `ui_dispatch_input_kind(kind)` | what the person used: 0 touch, 1 a mouse that really moved or clicked, 2 a key (not one typed in a field) |
+| `ui_dispatch_key(button)` | a key that stands for a PadButton (the arrows, Return as PadSouth, Escape as PadEast); 1 when the focus navigation took it, and the host then does nothing else with it. -1 asks whether the navigation is on |
 | `ui_tick()` | render the frame the host scheduled |
 
 After a call that leaves work, the bridge calls the host's `ui_host_schedule()`, and the host
@@ -153,6 +159,11 @@ The core also asks the host for timers (`use_interval`, `use_timeout`):
 each tick comes back as `ui_dispatch_timer(token)`. For `use_frame` it asks for the display
 clock: `ui_host_frames(1)` starts it and `ui_host_frames(0)` stops it, and each frame comes
 back as `ui_dispatch_frame(time)`.
+
+The focus navigation asks where an element is only when it has to move:
+`ui_host_frame_of(id, &x, &y, &width, &height)` gives its frame in points from the window's top
+left, and returns 0 when it is not on screen, 1 when it shows and 2 when a scroll around it hides
+all of it.
 
 In a dev build the hosts also carry the driver's requests (`ui agent`): see
 [agents](agents.md#the-protocol).

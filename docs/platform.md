@@ -330,3 +330,48 @@ when a render throws outside any `ErrorBoundary`. Both are set in `ui_app_start`
 `use_native_event(channel, handler)` receives what native code posts on a channel;
 `NativeView(style, type, on_event)` draws a view the app registered with a host. Eskiu calls
 native modules through `extern` functions. See [native code](native.md).
+
+## Gamepads and the focus
+
+`use_gamepad()` gives the gamepad used last. Its fields are the current ones, so read them in a
+`use_frame`; moving a stick does not render anything:
+
+```eskiu
+*Gamepad pad = use_gamepad();
+use_frame(true, void(Tick t) {
+    if (pad.was_pressed(PadSouth)) { jump(); }
+    move(pad.left_x, pad.left_y);
+    pad.end_frame();
+});
+```
+
+Buttons are named by their place: `PadSouth` is A on Xbox, the cross on PlayStation and B on
+Nintendo. `pad.kind` says which symbols to draw. `use_gamepad_button(void(int button, bool down)
+{ ... })` calls back on each change, for what is not a game loop (L1 and R1 to change tabs), and
+`use_input_kind()` says what the person used last, to show the right hints. When a pad leaves, or the
+app goes to the background, everything it held is released.
+
+`use_focus_navigation(true)` lets the person use the whole app without touching it, with a pad or a
+keyboard:
+
+| Input | Does |
+|---|---|
+| d-pad, left stick, arrows | moves the focus to the closest element that way, and scrolls to show it |
+| `PadSouth`, Return | what a touch does; held for half a second, a long press; on a field, starts typing |
+| `PadEast`, Escape | back: closes the newest modal, else `use_back` (typing in a field, leaves it first) |
+| left and right on a slider | changes it by 5% of its range |
+
+The focus goes into a modal and comes back to what opened it, and each screen remembers its own. The
+ring shows only with a pad or a keyboard. While the navigation is on, the app does not see the d-pad,
+`PadSouth` and `PadEast`; pass `false` to suspend it, as during play, and it sees them all.
+
+```eskiu
+use_focus_navigation(!playing.get());
+ui_focus_next(FocusOptions{initial: true});
+ButtonWith(Style{test_id: "play"}, "Play") { playing.set(true); }
+FocusGroup(Style{gap: 8}, false) { Tabs(); }     // comes back to the tab it left from
+```
+
+`ui_focus_next` also skips an element or names its neighbors by `test_id`, `ui_on_focus` tells an
+element it has the focus, `ui_focus("play")` moves it, and `ui_focus_ring(FocusRing{...})` sets how
+it looks. What differs by platform is in [Hosts](hosts.md#the-focus-navigation).

@@ -55,6 +55,7 @@ Labels become `aria-label` (an image's `alt`), `accessibilityLabel` (UIKit and A
 | announcements | a live region | `UIAccessibilityAnnouncementNotification` | `announceForAccessibility` | `NSAccessibilityAnnouncementRequestedNotification` | `gtk_accessible_announce` (GTK 4.14) |
 | appearance | `prefers-color-scheme`, `prefers-reduced-motion`, `navigator.language` | trait collection, `UIAccessibility`, `NSLocale` | configuration, `AccessibilityManager`, animator scale | `NSApp.effectiveAppearance` (dark mode), `NSWorkspace` accessibility options, `NSLocale` | `GtkSettings` (a dark theme or color scheme, `gtk-enable-animations`), the locale's language |
 | asset updates ([updates](updates.md)) | Cache Storage and a service worker | Application Support | `getFilesDir()` | Application Support/BUNDLE_ID | `$XDG_DATA_HOME/ID` |
+| gamepads ([Windows](#windows): XInput) | the Gamepad API, read each frame while there is one | GameController | key and motion events in `UiActivity`, `InputManager` for the connection | GameController, only with the app in front | not yet |
 | right to left | `dir` on the page | Yoga's direction and the views' semantic direction | Yoga's direction and the views' layout direction | Yoga's direction; each view's `userInterfaceLayoutDirection` and the text's alignment (AppKit's own follows the app's localizations, not the system's language) | Yoga's direction; GTK's widgets follow the default direction it takes from the locale |
 
 Each host also has a registry of native view types and a way for native code to post
@@ -471,6 +472,33 @@ the core's only with the `UI_TEST` the ui tool defines in the entry file: a rele
 neither. The Android activity keeps its small `driver*` methods in every build; nothing calls
 them without the native side.
 
+## The focus navigation
+
+The core decides where the focus goes (`src/core/focus.esk`), so it moves the same everywhere. A
+host draws the ring beside the element, where the element's corners do not cut it, and with its
+transform; scrolls an element into view; says where an element is; and hands over the pads and the
+keys. While the navigation is on it takes the arrows, Return and Escape before the platform's own
+focus does. What to know on each host:
+
+- A key goes to `ui_dispatch_key` before its kind of input is reported: after touch, the first one
+  only shows the focus.
+- Keys are not sent while a text input or a native view has the keyboard, nor with Ctrl, Alt or
+  Cmd held. Return and Escape held count once.
+- Android's own focus stays out of the way (`UiYogaGroup.requestFocus`), and a pad's B is always
+  taken, so Android does not make it a back press of its own.
+- On iOS the arrows of a keyboard do not repeat while held.
+- On the web Tab stays the browser's, and so does Return after it. The ring follows the element's
+  own corners (`outline`), whatever `FocusRing.radius` says.
+- On Windows the ring is a layered window over the others that the pointer goes through. XInput
+  sees Xbox compatible pads, looked for every 2 seconds and read every frame while there is one.
+- On Linux gamepads are not read yet; the keyboard navigates.
+- A system alert (`ui_alert`) is the platform's: a pad does not answer it. Use a `Modal`.
+- A scroll cuts what is outside it, so a ring at its edge needs some padding there.
+
+`hosts/apple_input.inc` is iOS's and macOS's part, `hosts/desktop_input.inc` what Linux and Windows
+share (each has its `host_pads.inc`), `hosts/android/UiPads.java` Android's and
+`hosts/web/input.mjs` the web's.
+
 ## Writing a host
 
 A host needs to:
@@ -479,7 +507,8 @@ A host needs to:
    `ui_host_schedule()` to ask for a frame and `ui_host_cancel()` to drop one, and
    `ui_host_timer_start(token, ms, repeat)` and `ui_host_timer_stop(token)` for timers,
    `ui_host_frames(on)` for the display clock (`use_frame`), and `ui_host_asset_path(name)`
-   for `ui_asset_path` (a path from `malloc`, or null). It also defines
+   for `ui_asset_path` (a path from `malloc`, or null), and `ui_host_frame_of` for the focus
+   navigation (returning 0 for every element turns it into nothing). It also defines
    `ui_host_storage_load()` (the saved values as text, from `malloc`, or null) and
    `ui_host_storage_save(text)` for `ui_storage_*`.
 
