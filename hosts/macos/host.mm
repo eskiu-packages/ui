@@ -621,12 +621,19 @@ static void applyPlaceholder(UiHostNode *node);
 static NSString *inputText(NSView *view);
 static void setInputText(NSView *view, NSString *text);
 static void applyLabel(UiHostNode *node);
+#ifdef UI_TEST
+// Whether the driver owns the clock (host_main.inc).
+static bool clockFrozen;
+#endif
+// From hosts/apple_input.inc.
+static bool ringProp(UiHostNode *node, int code, int value);
 
 #include "host_style.inc"
 #include "host_props.inc"
 #include "host_views.inc"
 #include "host_access.inc"
 #include "host_text.inc"
+#include "../apple_input.inc"
 #ifdef UI_TEST
 #include "host_conformance.inc"
 #endif

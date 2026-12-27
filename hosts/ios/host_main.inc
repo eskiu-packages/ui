@@ -331,6 +331,7 @@ static void restartCore(NSString *path) {
     free(kept);
 #endif
     ui_start(launchExample);
+    reportPads();
     [rootController.view setNeedsLayout];
     [rootController.view layoutIfNeeded];
     fprintf(stderr, "ui: restarted on %s\n", path.lastPathComponent.UTF8String);
@@ -341,7 +342,6 @@ static void restartCore(NSString *path) {
 // The driver (hosts/driver.h, docs/agents.md). While it owns the clock the window's layer is
 // stopped (speed 0) and its time is the driver's (timeOffset), so the views' animations move
 // only when the clock does; `clock settle` moves it past their ends.
-static bool clockFrozen;
 static CFTimeInterval clockBase;
 static void driverClockTo(double now) {
     if (clockFrozen && rootView.window) rootView.window.layer.timeOffset = clockBase + now / 1000.0;
@@ -476,7 +476,7 @@ static std::string driverCarry(const std::string &d) {
     if (launchURL) ui_report_link(launchURL.absoluteString.UTF8String);
     else if (launchLink) ui_report_link(launchLink);
     events = [UiEvents new];
-    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window = [[UiWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     UiController *controller = [UiController new];
 #ifdef UI_RELOAD
     rootController = controller;
@@ -492,6 +492,7 @@ static std::string driverCarry(const std::string &d) {
     YGNodeStyleSetFlexDirection(rootYoga, YGFlexDirectionColumn);
     showSplash(controller.view);
     ui_start(conformance ? 3 : nativeTest ? 6 : launchExample);
+    reportPads();
     if (conformance) runConformance();
     if (nativeTest) runNativeTest();
     if (pressLabel) {

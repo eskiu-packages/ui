@@ -43,6 +43,8 @@ static void ui_host_command(int request, int command, int count, const char **st
     } else if (command == 8) {
         [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternGeneric
                                                          performanceTime:NSHapticFeedbackPerformanceTimeNow];
+    } else if (command == 14 && count >= 2) {
+        wantReveal(atoi(strings[0]), atoi(strings[1]));
     } else if (command == 9 && count >= 1) {
         NSAccessibilityPostNotificationWithUserInfo(mainWindow, NSAccessibilityAnnouncementRequestedNotification, @{
             NSAccessibilityAnnouncementKey: @(strings[0]), NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
@@ -97,6 +99,7 @@ extern "C" void ui_host_commit(const uint8_t *data, int len) {
     relayout();
     slideScreens();
     appearModals();
+    settleInput();
     commitCount++;
 }
 
@@ -156,6 +159,7 @@ static void relayout(void) {
     ui_report_window((int)std::lround(size.width), (int)std::lround(size.height),
                      (int)std::lround((self.window.backingScaleFactor ?: 2) * 100));
     relayout();
+    settleInput();
 }
 // A swipe right is back (the newest modal closes, else the app's back).
 - (void)swipeWithEvent:(NSEvent *)event { if (event.deltaX > 0) ui_report_back(); }
@@ -241,6 +245,7 @@ static void restartCore(NSString *path) {
     free(kept);
 #endif
     ui_start(launchExample);
+    reportPads();
     reportEnvironment();
     relayout();
     fprintf(stderr, "ui: restarted on %s\n", path.lastPathComponent.UTF8String);
@@ -251,7 +256,6 @@ static void restartCore(NSString *path) {
 // The driver (hosts/driver.h, docs/agents.md). While it owns the clock the window content's
 // layer is stopped (speed 0) and its time is the driver's (timeOffset), so the views'
 // animations move only when the clock does; `clock settle` moves it past their ends.
-static bool clockFrozen;
 static CFTimeInterval clockBase;
 static void driverClockTo(double now) {
     if (clockFrozen && contentView.layer) contentView.layer.timeOffset = clockBase + now / 1000.0;
@@ -367,7 +371,13 @@ static std::string driverCarry(const std::string &d) {
             for (NSView *up = view; up && shown; up = up.superview) if (up.alphaValue <= 0) shown = false;
             // Some of it inside the window and every view above it (a scroll's clip view): a row
             // a scroll cut off is not visible. An empty view keeps what the checks above say.
-            if (shown && r.size.width > 0 && r.size.height > 0 && NSIsEmptyRect(view.visibleRect)) shown = false;
+            // (visibleRect says nothing of the clip views since macOS 27.)
+            NSRect left = [view convertRect:view.bounds toView:nil];
+            for (NSView *up = view.superview; up && shown && r.size.width > 0 && r.size.height > 0; up = up.superview) {
+                if (up != view.window.contentView && !up.clipsToBounds && ![up isKindOfClass:NSClipView.class]) continue;
+                left = NSIntersectionRect(left, [up convertRect:up.bounds toView:nil]);
+                if (NSIsEmptyRect(left)) shown = false;
+            }
             snprintf(line, sizeof line, "%d %.1f %.1f %.1f %.1f %d\n", node.nodeId, r.origin.x, r.origin.y, r.size.width,
                      r.size.height, shown ? 1 : 0);
             rows += line;
@@ -545,11 +555,13 @@ static NSSize windowSize = NSMakeSize(900, 700);
     if (conformance) launchExample = 3;
 #endif
     ui_start(launchExample);
+    reportPads();
     reportEnvironment();
     relayout();
 #ifdef UI_TEST
     if (conformance) runConformance();
 #endif
+    watchInput();
     [mainWindow makeKeyAndOrderFront:nil];
     // `ui agent` and `ui test` (UI_NO_OPEN=1) leave the focus where it is.
     const char *quiet = getenv("UI_NO_OPEN");

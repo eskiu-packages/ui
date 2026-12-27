@@ -330,7 +330,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
     if (op == 9 && node.yoga) ui_grid_tracks(node.yoga, kind, text);
     if (op == 2) {
         // Props: the code in kind, the value in before.
-        if (accessProp(node, kind, before) || inputProp(node, kind, before) || styleProp(node, kind, before)) {}
+        if (accessProp(node, kind, before) || inputProp(node, kind, before) || styleProp(node, kind, before) || ringProp(node, kind, before)) {}
         else if (kind == 1) YGNodeStyleSetGap(node.yoga, YGGutterAll, before);
         else if (kind == 2) {
             YGNodeStyleSetPadding(node.yoga, YGEdgeAll, before);

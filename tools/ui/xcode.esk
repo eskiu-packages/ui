@@ -154,7 +154,7 @@ string build_ios_xcode(Project* p, string out, string app_object, List<String>* 
         String_free(&list);
         ios_dylibs_list(p, ui_release ? "ios-arm64" : ios_simulator_platform(), listed);
     }
-    String_append(&flags, ", \"-framework\", UIKit, \"-framework\", Foundation, \"-framework\", CoreGraphics, \"-framework\", QuartzCore, \"-framework\", CoreText");
+    String_append(&flags, ", \"-framework\", UIKit, \"-framework\", Foundation, \"-framework\", CoreGraphics, \"-framework\", QuartzCore, \"-framework\", CoreText, \"-framework\", GameController");
     List<string> frameworks;
     defer frameworks.free();
     p.config.all("ios.frameworks", &frameworks);

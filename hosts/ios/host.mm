@@ -641,6 +641,19 @@ static UiEvents *events;
 #include "host_access.inc"
 #include "host_text.inc"
 #include "host_style.inc"
+// The host's node behind a view, or nil.
+static UiHostNode *nodeOf(UIView *view) {
+    UiHostNode *node = view.tag ? nodes[@(view.tag)] : nil;
+    return node.view == view ? node : nil;
+}
+#ifdef UI_TEST
+// Whether the driver owns the clock (host_main.inc).
+static bool clockFrozen;
+#endif
+static void wantReveal(int id, int margin);
+static bool ringProp(UiHostNode *node, int code, int value);
+static void settleInput(void);
 #include "host_views.inc"
+#include "../apple_input.inc"
 #include "host_tests.inc"
 #include "host_main.inc"

@@ -100,7 +100,7 @@ void ios_core(Project* p, string out, string app, string executable, List<string
     // The archives' own references to the system frameworks resolve here, not through the host.
     link.add("-framework"); link.add("UIKit"); link.add("-framework"); link.add("Foundation");
     link.add("-framework"); link.add("CoreGraphics"); link.add("-framework"); link.add("QuartzCore");
-    link.add("-framework"); link.add("CoreText");
+    link.add("-framework"); link.add("CoreText"); link.add("-framework"); link.add("GameController");
     List<string> frameworks;
     defer frameworks.free();
     p.config.all("ios.frameworks", &frameworks);
@@ -166,6 +166,7 @@ string build_ios(Project* p) {
     defer host_sources.free();
     host_sources.push(join(p.ui.data, "hosts/ios/host.mm")); host_sources.push(header);
     host_sources.push(join(p.ui.data, "hosts/core.h")); host_sources.push(join(p.ui.data, "hosts/driver.h"));
+    host_sources.push(join(p.ui.data, "hosts/apple_input.inc"));
     bool test = ui_test_build();
     if (test && !dev) { host = join(out, "host-test.o"); }
     // the parts host.mm #includes (hosts/ios/*.inc)
@@ -284,7 +285,7 @@ string build_ios(Project* p) {
     for (i in 0..objects.size) { link.add(objects.data[i].data); }
     link.add("-framework"); link.add("UIKit"); link.add("-framework"); link.add("Foundation");
     link.add("-framework"); link.add("CoreGraphics"); link.add("-framework"); link.add("QuartzCore");
-    link.add("-framework"); link.add("CoreText");
+    link.add("-framework"); link.add("CoreText"); link.add("-framework"); link.add("GameController");
     List<string> frameworks;
     defer frameworks.free();
     p.config.all("ios.frameworks", &frameworks);
