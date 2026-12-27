@@ -21,6 +21,7 @@ final class UiCommands {
     // 2 open a URL.
     void command(int request, int command, String[] strings) {
         UiActivity a = activity;
+        if (command == 14 && strings.length >= 2) { a.pads.reveal(Integer.parseInt(strings[0]), Integer.parseInt(strings[1])); return; }
         if (command == 13) { a.access.setWords(strings); return; }
         if (command == 11 && strings.length >= 1) {
             if (strings[0].equals("1")) a.splashHeld = a.splash != null;

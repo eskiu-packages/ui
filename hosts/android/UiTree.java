@@ -161,6 +161,7 @@ final class UiTree {
             // 57 to 64 accessibility (UiAccess), 65 to 72 a text input's editing (UiInput).
             if (kind >= 57 && kind <= 64) a.access.prop(id, view, kind, before);
             else if (kind >= 65 && kind <= 72) { if (view instanceof EditText) a.input.prop(id, (EditText)view, kind, before); }
+            else if (kind >= 94 && kind <= 97) a.pads.prop(id, kind, before);
             else if (!a.style.prop(id, view, kind, before)) a.props.prop(id, view, kind, before);
         }
         else if (op == 4 || op == 5) {

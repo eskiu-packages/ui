@@ -60,13 +60,21 @@ public final class UiActivity extends Activity {
     native void nativeViewEvent(int id, int generation, String name, String payload);
     native void nativeScrolled();
 
+    // Whether a screen reader reads by touch (TalkBack).
+    boolean touchExploring() {
+        android.view.accessibility.AccessibilityManager a11y = (android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
+        return a11y != null && a11y.isTouchExplorationEnabled();
+    }
+    // Keys, touches and gamepads, before the views see them (UiPads).
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) { return pads.key(event) || super.dispatchKeyEvent(event); }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) { pads.touched(event); return super.dispatchTouchEvent(event); }
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) { return pads.moved(event) || super.dispatchGenericMotionEvent(event); }
     // The system's appearance, accessibility settings and language, to the core.
     private void reportSystem() {
         if (!active) return;
         android.content.res.Configuration config = getResources().getConfiguration();
         boolean dark = (config.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        android.view.accessibility.AccessibilityManager a11y = (android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
-        boolean reader = a11y != null && a11y.isTouchExplorationEnabled();
+        boolean reader = touchExploring();
         float animations = android.provider.Settings.Global.getFloat(getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         java.util.Locale locale = config.getLocales().get(0);
         boolean rtl = android.text.TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL;
@@ -92,6 +100,7 @@ public final class UiActivity extends Activity {
 
     final UiProps props = new UiProps(this);
     final UiAccess access = new UiAccess();
+    final UiPads pads = new UiPads(this);
     final UiInput input = new UiInput(this);
     final UiTree tree = new UiTree(this);
     private float fontScale = 1f;
@@ -341,6 +350,8 @@ public final class UiActivity extends Activity {
             root.requestApplyInsets();
             reportInsets();
             reportSystem();
+            pads.listen();
+            pads.report();
             if (getIntent().getData() != null) nativeLink(getIntent().getData().toString());
             deliverIntent(getIntent());
             if (conformance) root.postDelayed(selfTest::runConformance, 400);
@@ -387,7 +398,7 @@ public final class UiActivity extends Activity {
             if (view.getParent() instanceof ViewGroup) ((ViewGroup)view.getParent()).removeView(view);
         }
         root.removeAllViews();
-        nodes.clear(); generations.clear(); props.clear(); access.clear(); input.clear(); style.clear();
+        nodes.clear(); generations.clear(); props.clear(); access.clear(); input.clear(); style.clear(); pads.clear();
         nativeViews.clear(); nativeTypes.clear(); tree.scrollViewports.clear(); tree.modalIds.clear();
         if (nativeReload(path) == 0) return;
         active = true;
@@ -396,6 +407,7 @@ public final class UiActivity extends Activity {
         root.requestApplyInsets();
         reportInsets();
         reportSystem();
+        pads.report();
         root.requestLayout();
         android.util.Log.i("ui", "restarted on " + new java.io.File(path).getName());
     }
@@ -414,9 +426,10 @@ public final class UiActivity extends Activity {
         super.onBackPressed();
     }
     @Override protected void onResume() { super.onResume(); if (active) nativeActive(1); }
-    @Override protected void onPause() { if (active) nativeActive(0); super.onPause(); }
+    @Override protected void onPause() { if (active) { nativeActive(0); pads.paused(); } super.onPause(); }
     @Override protected void onDestroy() {
         if (active) { nativeStop(); active = false; }
+        pads.unlisten();
         if (current == this) current = null;
         super.onDestroy();
     }
@@ -471,6 +484,7 @@ public final class UiActivity extends Activity {
     public void committed() {
         commits++; root.invalidate();
         style.appear();
+        pads.committed();
         if (splash != null && !splashHeld) hideSplash();
     }
     // The splash (ui.toml [splash]: the activity's org.eskiu.ui.splash color and the assets'

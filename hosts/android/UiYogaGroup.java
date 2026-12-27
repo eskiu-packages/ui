@@ -41,6 +41,11 @@ final class UiYogaGroup extends ViewGroup {
         UiPanTracker tracker = activity.props.pans.get(nodeId);
         return tracker != null && tracker.intercept(e);
     }
+    // Android gives the focus to the first view that takes it when a key is pressed after a
+    // touch, and swallows that key: not while the core's navigation has it.
+    @Override public boolean requestFocus(int direction, android.graphics.Rect from) {
+        return !activity.pads.navigating() && super.requestFocus(direction, from);
+    }
     @Override protected void onMeasure(int width, int height) {
         if (contentHeight > 0) { setMeasuredDimension(contentWidth, contentHeight); return; }
         setMeasuredDimension(MeasureSpec.getSize(width), MeasureSpec.getSize(height));

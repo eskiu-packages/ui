@@ -138,6 +138,8 @@ final class UiProps {
         }
         animator.translationX(t[0] * d).translationY(t[1] * d).scaleX(t[2] / 100f).scaleY(t[2] / 100f).rotation(t[3]).start();
     }
+    // The node's transform (see transforms), or null.
+    int[] transformOf(int id) { return transforms.get(id); }
     private void stopFade(int id) {
         android.animation.ValueAnimator fade = fades.remove(id);
         if (fade != null) fade.cancel();

@@ -591,3 +591,4 @@ extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeScrolled(JN
         ui_dispatch_layout(entry.first, generations[entry.first], entry.second[0], entry.second[1], entry.second[2], entry.second[3], x, y);
     }
 }
+#include "host_input.inc"
