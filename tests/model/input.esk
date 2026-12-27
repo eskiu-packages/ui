@@ -1,0 +1,411 @@
+// Gamepads and the focus navigation, with a pad from the driver and a fake layout: each
+// element is where its style's left, top, width and height say.
+// Part of the model tests (tests/model/main.esk imports every part).
+
+// The last frame of each id, as a host still has the view of a removed node until the commit
+// is applied.
+int[2048] in_frames;
+int in_commits;
+int in_presses;
+string in_pressed;
+int in_long;
+int in_buttons;
+int in_renders;
+*Signal<bool> in_flag;
+*Signal<int> in_value;
+bool in_nav = true;
+
+int in_frame_of(int id, *int x, *int y, *int width, *int height) {
+    *int at = &in_frames[id * 4];
+    *Node node = id < ui.by_id.size ? ui.by_id.data[id] : null;
+    if (node != null) {
+        if (node.props[4] == 0) { return 0; }
+        at[0] = (int)node.props[25]; at[1] = (int)node.props[26];
+        at[2] = (int)node.props[4]; at[3] = (int)node.props[5];
+    }
+    *x = at[0]; *y = at[1]; *width = at[2]; *height = at[3];
+    return at[2] > 0 ? 1 : 0;
+}
+
+void in_start(*Ui runtime) {
+    ui_init(runtime, void(*uint8 data, int len) { in_commits++; record(data, len); });
+    ui_set_focus_host(in_frame_of);
+    ui_set_timer_host(void(int token, int ms, bool repeat) {}, void(int token) {});
+    drive("{\"op\": \"hello\", \"clock\": \"virtual\"}");
+    in_presses = 0; in_long = 0; in_buttons = 0; in_renders = 0; in_commits = 0; in_pressed = "";
+    in_nav = true;
+}
+
+void pad(string action, string name) {
+    String request;
+    defer String_free(&request);
+    String_appendf(&request, "{\"op\": \"pad\", \"action\": \"%s\", \"name\": \"%s\"}", action, name);
+    check(has(drive(request.data), "\"ok\": true"), "a pad request");
+}
+
+void pad_stick(string side, double x, double y) {
+    String request;
+    defer String_free(&request);
+    String_appendf(&request, "{\"op\": \"pad\", \"action\": \"stick\", \"name\": \"%s\", \"x\": %.3f, \"y\": %.3f}", side, x, y);
+    check(has(drive(request.data), "\"ok\": true"), "a stick request");
+}
+
+// Whether the focus is on `test_id` ("" for none).
+bool focus_is(string test_id) {
+    *Node node = _ui_nav_node(_ui_nav.node, _ui_nav.gen);
+    string name = node == null || node.test_id == null ? "" : node.test_id;
+    if (strcmp(name, test_id) != 0) { printf("focus on '%s', expected '%s'\n", name, test_id); return false; }
+    return true;
+}
+
+Style spot(string test_id, int x, int y, int width, int height) {
+    return Style{test_id: test_id, absolute: true, left: x, top: y, width: width, height: height};
+}
+
+void spot_button(string test_id, int x, int y, int width, int height) {
+    ButtonWith(spot(test_id, x, y, width, height), test_id) { in_presses++; in_pressed = test_id; }
+}
+
+bool near(float value, double expected) { double d = (double)value - expected; return d < 0.001 && d > -0.001; }
+
+void gamepads() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        in_renders++;
+        in_flag = use_signal<bool>(false);
+        use_gamepad();
+        use_gamepad_button(void(int button, bool down) { in_buttons += down ? 1 : 100; });
+        Column(Style{}) {
+            Row(Style{}) { text_number(use_input_kind()); }
+            spot_button("ok", 0, 0, 100, 40);
+        }
+    }
+    ui_frame();
+    *Gamepad pad_now = &_ui_pads.shown;
+    check(!pad_now.connected && in_renders == 1, "no pad yet");
+    pad("connect", "xbox");
+    check(pad_now.connected && pad_now.kind == PadXbox && in_renders == 2, "connecting renders the scope again");
+    // A button that goes down and up between two frames is seen once.
+    pad("press", "south");
+    check(pad_now.was_pressed(PadSouth) && !pad_now.is_down(PadSouth) && pad_now.released == 1, "a quick press stays until read");
+    pad_now.end_frame();
+    check(!pad_now.was_pressed(PadSouth) && pad_now.released == 0, "end_frame clears it");
+    check(in_buttons == 101, "the handler heard both");
+    check(in_presses == 0, "without navigation nothing is pressed");
+    // The dead zone, radial and rescaled; the length is 1 at most.
+    pad_stick("left", 0.1, 0.1);
+    check(pad_now.left_x == 0 && pad_now.left_y == 0, "inside the dead zone");
+    pad_stick("left", 0.575, 0);
+    check(near(pad_now.left_x, 0.5), "rescaled past the dead zone");
+    pad_stick("left", -1, 1);
+    check(near(pad_now.left_x, -0.7071) && near(pad_now.left_y, 0.7071), "a length of 1 at most");
+    // Moving the axes alone sends nothing.
+    int commits = in_commits;
+    for (i in 0..60) { pad_stick("left", (double)(i % 10) / 10.0, 0.4); drive("{\"op\": \"clock\", \"ms\": 16}"); }
+    check(in_commits == commits, "60 frames of axes: no commit");
+    // The triggers are buttons, with hysteresis.
+    ui_event_gamepad_axes(kDriverPad, 0, 0, 0, 0, 0.45, 0);
+    check(!pad_now.is_down(PadL2) && near(pad_now.left_trigger, 0.4210), "a trigger below half");
+    ui_event_gamepad_axes(kDriverPad, 0, 0, 0, 0, 0.55, 0);
+    check(pad_now.is_down(PadL2), "down at half");
+    ui_event_gamepad_axes(kDriverPad, 0, 0, 0, 0, 0.4, 0);
+    check(pad_now.is_down(PadL2), "still down above 0.35");
+    ui_event_gamepad_axes(kDriverPad, 0, 0, 0, 0, 0.3, 0);
+    check(!pad_now.is_down(PadL2), "up below 0.35");
+    // A second pad takes over when it is used, not by drifting.
+    ui_event_gamepad(1, PadPlayStation, true);
+    pad("down", "west");
+    ui_event_gamepad_axes(1, 0.2, 0, 0, 0, 0, 0);
+    check(pad_now.kind == PadXbox, "a stick at rest does not take over");
+    pad_now.end_frame();
+    ui_event_gamepad_button(1, PadNorth, true);
+    check(pad_now.kind == PadPlayStation && pad_now.down == 1 << PadNorth && pad_now.released == 1 << PadWest, "the pad in use");
+    ui_event_gamepad(1, PadNone, false);
+    check(pad_now.connected && pad_now.kind == PadXbox && pad_now.down == 0, "back to the one left");
+    // Leaving with a stick tilted and a button held lets go of both.
+    pad("disconnect", "");
+    pad("connect", "nintendo");
+    pad("down", "north");
+    pad_stick("left", 1, 0);
+    pad_now.end_frame();
+    pad("disconnect", "");
+    check(!pad_now.connected && pad_now.left_x == 0 && pad_now.down == 0 && pad_now.released == 1 << PadNorth, "disconnecting lets go");
+    // So does the app leaving the foreground, and a real pad is not read there.
+    ui_event_gamepad(1, PadXbox, true);
+    ui_event_gamepad_button(1, PadSouth, true);
+    ui_set_active(false);
+    check(pad_now.down == 0, "the background lets go");
+    ui_event_gamepad_button(1, PadEast, true);
+    check(pad_now.down == 0, "no pad in the background");
+    ui_set_active(true);
+    // Pads with buttons for triggers.
+    ui_event_gamepad_button(1, PadR2, true);
+    check(pad_now.is_down(PadR2) && pad_now.right_trigger == 1, "a digital trigger");
+    ui_event_gamepad_button(1, PadR2, false);
+    check(!pad_now.is_down(PadR2) && pad_now.right_trigger == 0, "and up");
+    ui_event_input_kind(InputTouch); while (ui_needs_frame()) { ui_frame(); }
+    check(_ui_pads.input.value == InputTouch, "touch is the last used");
+    ui_shutdown(); balanced("gamepads leak");
+}
+
+void focus_grid() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        in_flag = use_signal<bool>(true);
+        use_focus_navigation(in_flag.get());
+        use_gamepad();
+        Column(Style{}) {
+            spot_button("a1", 0, 0, 90, 40); spot_button("a2", 100, 0, 90, 40); spot_button("a3", 200, 0, 90, 40);
+            spot_button("b1", 0, 50, 90, 40); spot_button("b2", 100, 50, 90, 40); spot_button("b3", 200, 50, 90, 40);
+            spot_button("c1", 0, 100, 90, 40); spot_button("c2", 100, 100, 90, 40);
+            ui_on_long_press(void() { in_long++; });
+            Pressable(spot("c3", 200, 100, 90, 40), void() { in_presses++; }) {}
+        }
+    }
+    ui_frame();
+    check(focus_is("a1") && count_prop(2, 94) == 0, "the first element, with no ring under a pointer");
+    pad("press", "down");
+    check(focus_is("a1") && prop_value(2, 94) == 3 && prop_value(2, 97) == 10, "the first press shows it where it was");
+    pad("press", "down"); check(focus_is("b1"), "down");
+    check(count_prop(2, 94) == 2, "the ring leaves one and goes to the other");
+    pad("press", "right"); check(focus_is("b2"), "right");
+    pad("press", "up"); check(focus_is("a2"), "up");
+    pad("press", "left"); check(focus_is("a1"), "left");
+    pad("press", "left"); pad("press", "up"); check(focus_is("a1"), "no way out by the edges");
+    // Held: at once, after 400 ms, then every 90.
+    pad("down", "right"); check(focus_is("a2"), "at once");
+    drive("{\"op\": \"clock\", \"ms\": 390}"); check(focus_is("a2"), "not yet");
+    drive("{\"op\": \"clock\", \"ms\": 20}"); check(focus_is("a3"), "the first repeat");
+    pad("up", "right"); pad("press", "left"); pad("press", "left");
+    pad("down", "down"); drive("{\"op\": \"clock\", \"ms\": 500}"); check(focus_is("c1"), "the second, 90 ms later");
+    pad("up", "down");
+    // The stick: past 0.6, again after coming back under 0.4, on its larger axis.
+    pad_stick("left", 0.5, 0); check(focus_is("c1"), "not far enough");
+    pad_stick("left", 0.8, -0.7); check(focus_is("c2"), "the larger axis");
+    pad_stick("left", 0.5, 0); pad_stick("left", 0.9, 0); check(focus_is("c2"), "it has to come back first");
+    pad_stick("left", 0, 0); pad_stick("left", 0.9, 0); check(focus_is("c3"), "again");
+    pad_stick("left", 0, 0);
+    // A long press where one is heard; a short one presses when it comes up.
+    pad("down", "south"); check(in_presses == 0, "waiting");
+    drive("{\"op\": \"clock\", \"ms\": 510}"); check(in_long == 1, "a long press");
+    pad("up", "south"); check(in_presses == 0, "and no press after it");
+    pad("press", "south"); check(in_presses == 1 && in_long == 1, "a short one");
+    pad("press", "left"); pad("press", "south");
+    check(in_presses == 2 && strcmp(in_pressed, "c2") == 0, "a button");
+    check(_ui_pads.shown.pressed == 0 && _ui_pads.shown.down == 0, "what the navigation took is not the app's");
+    pad("press", "north"); check(_ui_pads.shown.was_pressed(PadNorth), "the others are");
+    // Suspended: the ring goes, and the buttons are the app's.
+    in_flag.set(false); ui_frame();
+    check(prop_value(2, 94) == 0, "no ring");
+    _ui_pads.shown.end_frame();
+    pad("press", "south");
+    check(in_presses == 2 && _ui_pads.shown.was_pressed(PadSouth), "suspended, a press is the app's");
+    pad_stick("left", 1, 0);
+    in_flag.set(true); ui_frame();
+    pad_stick("left", 0.9, 0);
+    check(focus_is("c2"), "a stick tilted from before does not move it");
+    pad_stick("left", 0, 0);
+    // The keyboard, and touch hiding it.
+    ui_event_input_kind(InputTouch); ui_frame();
+    check(prop_value(2, 94) == 0, "touch hides the ring");
+    check(ui_event_key(PadUp) && focus_is("c2"), "a key shows it");
+    check(ui_event_key(PadUp) && focus_is("b2"), "and then moves it");
+    check(ui_event_key(PadSouth) && strcmp(in_pressed, "b2") == 0, "Enter presses");
+    check(!ui_event_key(PadEast), "nothing to go back from");
+    while (ui_needs_frame()) { ui_frame(); }
+    check(has(drive("{\"op\": \"focus\"}"), "\"visible\": true, \"element\": {\"id\": "), "the driver tells the focus");
+    ui_shutdown(); balanced("focus grid leaks");
+}
+
+// Whether every element can be reached from the first by moving.
+bool all_reached(int count) {
+    List<*Node> found;
+    defer found.free();
+    _ui_nav_collect(ui.root, &found);
+    bool[64] seen;
+    for (i in 0..64) { seen[i] = false; }
+    seen[0] = true;
+    bool more = true;
+    while (more) {
+        more = false;
+        for (i in 0..found.size) {
+            if (!seen[i]) { continue; }
+            for (button in PadUp..PadRight + 1) {
+                *Node to = _ui_nav_target(found.data[i], button);
+                for (j in 0..found.size) { if (found.data[j] == to && !seen[j]) { seen[j] = true; more = true; } }
+            }
+        }
+    }
+    for (i in 0..found.size) { if (!seen[i]) { printf("not reached: %s\n", found.data[i].test_id); return false; } }
+    return found.size == count;
+}
+
+void focus_uneven() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        use_focus_navigation(true);
+        Column(Style{}) {
+            spot_button("title", 10, 0, 300, 30);
+            spot_button("small", 280, 45, 30, 20);
+            Pressable(spot("card", 10, 80, 200, 120), void() {}) { spot_button("inner", 150, 160, 50, 30); }
+            spot_button("tall", 230, 70, 80, 200);
+            spot_button("low", 60, 230, 40, 40);
+            spot_button("far", 400, 300, 40, 40);
+            ui_focus_next(FocusOptions{skip: true});
+            spot_button("never", 10, 300, 100, 40);
+            ButtonWith(Style{test_id: "off", disabled: true, absolute: true, left: 120, top: 300, width: 50, height: 40}, "Off") {}
+        }
+    }
+    ui_frame();
+    check(all_reached(7), "every element is reached");
+    ui_shutdown(); balanced("focus uneven leaks");
+}
+
+void focus_modal() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        in_flag = use_signal<bool>(false);
+        use_focus_navigation(true);
+        Column(Style{}) {
+            spot_button("first", 0, 0, 100, 40);
+            ButtonWith(spot("open", 0, 50, 100, 40), "Open") { in_flag.set(true); }
+        }
+        Modal(in_flag.get(), void() { in_flag.set(false); }) {
+            spot_button("no", 0, 100, 100, 40);
+            ui_focus_next(FocusOptions{initial: true});
+            spot_button("yes", 0, 150, 100, 40);
+        }
+    }
+    ui_frame();
+    pad("press", "down"); pad("press", "down"); check(focus_is("open"), "on the button that opens it");
+    pad("press", "south"); check(focus_is("yes"), "the modal's initial element");
+    pad("press", "up"); check(focus_is("no"), "inside it");
+    pad("press", "up"); check(focus_is("no"), "and not out of it");
+    pad("press", "east"); check(!in_flag.value && focus_is("open"), "back closes it, to where it was");
+    ui_shutdown(); balanced("focus modal leaks");
+}
+
+void focus_lost() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        in_value = use_signal<int>(5);
+        use_focus_navigation(true);
+        Column(Style{}) {
+            for (i in 0..5) {
+                if ((in_value.get() & 8) != 0 && i == 2) { continue; }
+                string[5] names = {"r0", "r1", "r2", "r3", "r4"};
+                Style style = spot(names[i], 0, i * 50, 100, 40);
+                style.key = key(i);
+                style.disabled = (in_value.get() & 16) != 0 && i == 3;
+                ButtonWith(style, "Row") {}
+            }
+        }
+    }
+    ui_frame();
+    for (i in 0..3) { pad("press", "down"); }
+    check(focus_is("r2"), "the third row");
+    in_value.set(8); ui_frame();
+    check(focus_is("r1"), "removed: the closest one left");
+    pad("press", "down"); check(focus_is("r3"), "over the hole");
+    in_value.set(8 | 16); ui_frame();
+    check(focus_is("r4"), "disabled: the closest one left");
+    check(prop_value(2, 94) != -12345, "with the ring in the same commit");
+    ui_focus("r0"); ui_frame(); check(focus_is("r0"), "ui_focus");
+    ui_focus("nobody"); ui_frame(); check(focus_is("r0"), "to nowhere");
+    ui_shutdown(); balanced("focus lost leaks");
+}
+
+void focus_controls() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        in_value = use_signal<int>(50);
+        in_flag = use_signal<bool>(false);
+        *StringState text = use_string("");
+        use_focus_navigation(true);
+        use_back(bool() { in_long++; return true; });
+        Scroll(Style{}) {
+            ui_on_focus(void(bool on) { in_buttons += on ? 1 : 100; });
+            Slider(spot("slider", 0, 0, 200, 40), in_value.get(), 0, 60, void(int value) { in_value.set(value); });
+            Switch(spot("switch", 0, 50, 60, 40), in_flag.get(), void(bool on) { in_flag.set(on); });
+            TextInput(Input{value: text.get(), style: spot("field", 0, 100, 200, 40)}, void(string typed) { text.set(typed); });
+        }
+    }
+    ui_frame();
+    check(in_buttons == 0, "nobody is told while it is hidden");
+    pad("press", "right");
+    check(in_buttons == 1, "told when it shows");
+    check(count_prop(10, 14) == 1, "and its scroll shows it");
+    pad("press", "right"); check(in_value.value == 53 && prop_value(2, 32) == 53, "5 percent, and the host hears it");
+    for (i in 0..4) { pad("press", "right"); }
+    check(in_value.value == 60, "up to its maximum");
+    pad("press", "left"); check(in_value.value == 57, "and back");
+    pad("press", "down"); check(focus_is("switch") && in_buttons == 101, "down leaves it");
+    pad("press", "south"); check(in_flag.value && prop_value(2, 18) == 1, "a switch");
+    pad("press", "down"); pad("press", "south");
+    check(prop_value(2, 3) == 1, "a field starts typing");
+    *Node field = _ui_nav_node(_ui_nav.node, _ui_nav.gen);
+    ui_event_focus(field.id, field.generation, true);
+    check(!ui_event_key(PadUp) && !ui_event_key(PadEast), "the keys are the field's");
+    pad("press", "east");
+    check(prop_value(2, 3) == 0 && in_long == 0, "back leaves the field first");
+    ui_event_focus(field.id, field.generation, false);
+    pad("press", "east"); check(in_long == 1, "and then the screen");
+    ui_shutdown(); balanced("focus controls leak");
+}
+
+void focus_groups() {
+    Ui runtime;
+    in_start(&runtime);
+    ui_mount() {
+        use_focus_navigation(true);
+        FocusGroup(Style{}, false) {
+            spot_button("tab1", 0, 0, 50, 40); spot_button("tab2", 60, 0, 50, 40); spot_button("tab3", 120, 0, 50, 40);
+        }
+        FocusGroup(Style{}, true) { spot_button("trap1", 0, 300, 50, 40); spot_button("trap2", 60, 300, 50, 40); }
+        ui_focus_next(FocusOptions{down: "trap2", left: "tab3"});
+        spot_button("alone", 0, 50, 50, 40);
+    }
+    ui_frame();
+    pad("press", "right"); pad("press", "right"); check(focus_is("tab2"), "in the group");
+    pad("press", "down"); check(focus_is("alone"), "out of it");
+    pad("press", "up"); check(focus_is("tab2"), "back to the one it had");
+    pad("press", "down"); pad("press", "left"); check(focus_is("tab3"), "a given neighbor");
+    ui_focus("alone"); ui_frame(); pad("press", "down"); check(focus_is("trap2"), "another");
+    pad("press", "up"); check(focus_is("trap2"), "a trap keeps it");
+    ui_focus_ring(FocusRing{scale: 110, width: 4, radius: 0}); ui_frame();
+    check(prop_value(2, 94) == 4 && prop_value(2, 97) == 0 && prop_value(2, 37) == 110, "the app's ring");
+    pad("press", "left");
+    check(count_prop(2, 37) == 2, "one shrinks and the other grows");
+    ui_shutdown(); balanced("focus groups leak");
+}
+
+*Router in_router;
+
+void focus_screens() {
+    Ui runtime;
+    in_start(&runtime);
+    in_router = router_new("/");
+    ui_mount() {
+        use_focus_navigation(true);
+        Navigator(in_router, void(string route) {
+            if (strcmp(route, "/more") == 0) {
+                spot_button("more1", 0, 0, 100, 40); spot_button("more2", 0, 50, 100, 40);
+                return;
+            }
+            spot_button("home1", 0, 0, 100, 40);
+            ButtonWith(spot("home2", 0, 50, 100, 40), "Go") { in_router.push("/more"); }
+        });
+    }
+    ui_frame();
+    pad("press", "down"); pad("press", "down"); check(focus_is("home2"), "the first screen");
+    pad("press", "south"); check(focus_is("more1"), "the next one's first element");
+    pad("press", "down"); pad("press", "down"); check(focus_is("more2"), "only the shown screen's");
+    pad("press", "east"); check(focus_is("home2"), "back where it was");
+    ui_shutdown(); in_router.free(); balanced("focus screens leak");
+}

@@ -1,0 +1,69 @@
+# The focus navigation with a simulated gamepad: the whole scene without touching it. From
+# another scene, so a session kept from before starts it again.
+tap theme
+tap pad
+pad connect xbox
+# The first press only shows the focus, on the element that asked for it.
+pad press down
+expect row0 focused
+# To the end of the list and back: the scroll follows the focus.
+repeat 19 pad press down
+expect row19 focused
+expect row19 visible
+expect row0 hidden
+pad press south
+expect status text "row 19 level 50 pressed 0"
+repeat 19 pad press up
+expect row0 focused
+expect row0 visible
+# Held: again after 400 ms, then every 90.
+pad down down
+clock +1
+expect row1 focused
+clock +400
+expect row2 focused
+clock +180
+expect row4 focused
+pad up down
+clock +500
+expect row4 focused
+repeat 15 pad press down
+# The modal takes the focus, keeps it and gives it back.
+pad press down
+expect play focused
+pad press left
+expect open focused
+pad press south
+expect yes focused
+pad press down
+expect no focused
+pad press down
+expect no focused
+pad press east
+expect no missing
+expect open focused
+# A switch, a slider and a field.
+repeat 2 pad press right
+expect sound focused
+pad press south
+expect sound prop on 1
+pad press down
+expect level focused
+pad press right
+expect status text "row 19 level 55 pressed 0"
+pad press down
+expect name focused
+pad press south
+type name Ada
+pad press east
+expect name focused
+expect name text Ada
+# Suspended: the buttons are the app's.
+pad press up
+pad press up
+pad press right
+expect play focused
+pad press south
+pad press south
+pad press down
+expect status text "row 19 level 55 pressed 2"

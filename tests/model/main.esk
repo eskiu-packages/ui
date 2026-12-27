@@ -22,6 +22,7 @@ import "errors.esk";
 import "apps.esk";
 import "driver.esk";
 import "reload.esk";
+import "input.esk";
 #ifdef UI_SRCLOC
 import "srcloc.esk";
 #endif
@@ -105,6 +106,14 @@ int main() {
     errors(); printf("PASS error recovery\n");
     driver(); printf("PASS driver\n");
     reload_keeps_state(); printf("PASS reload keeps state\n");
+    gamepads(); printf("PASS gamepads\n");
+    focus_grid(); printf("PASS focus grid\n");
+    focus_uneven(); printf("PASS focus uneven\n");
+    focus_modal(); printf("PASS focus modal\n");
+    focus_lost(); printf("PASS focus lost\n");
+    focus_controls(); printf("PASS focus controls\n");
+    focus_groups(); printf("PASS focus groups\n");
+    focus_screens(); printf("PASS focus screens\n");
 #ifdef UI_SRCLOC
     source_positions(); printf("PASS source positions\n");
     timer_position(); printf("PASS timer position\n");

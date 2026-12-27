@@ -56,10 +56,46 @@ void Scene(int scene) {
             for (i in 0..12) { TextWith(Style{height: 40}, textf("Row %d", i)); }
         }
     }
+    if (scene == 8) { PadScene(); }
     if (scene == 7) {
         Row(Style{test_id: "pair", width: 200, gap: 0}) {
             TextWith(Style{width: 50, test_id: "first"}, "First");
             TextWith(Style{width: 50, test_id: "second"}, "Second");
+        }
+    }
+}
+
+// The focus navigation over a list, a modal, a slider, a switch and a field, and suspended.
+void PadScene() {
+    *Signal<bool> open = use_signal<bool>(false);
+    *Signal<bool> playing = use_signal<bool>(false);
+    *Signal<bool> sound = use_signal<bool>(false);
+    *Signal<int> level = use_signal<int>(50);
+    *Signal<int> picked = use_signal<int>(-1);
+    *Signal<int> pressed = use_signal<int>(0);
+    *StringState name = use_string("");
+    use_focus_navigation(!playing.get());
+    use_gamepad_button(void(int button, bool down) { if (down) { pressed.set(pressed.get() + 1); } });
+    TextWith(Style{test_id: "status"}, textf("row %d level %d pressed %d", picked.get(), level.get(), pressed.get()));
+    Scroll(Style{test_id: "rows", height: 160, gap: 8, padding: 8}) {
+        for (i in 0..20) {
+            ui_focus_next(FocusOptions{initial: i == 0});
+            Pressable(Style{height: 40, radius: 8, background: kit.surface, test_id: textf("row%d", i)}, void() { picked.set(i); }) {
+                TextWith(Style{color: kit.ink}, textf("Row %d", i));
+            }
+        }
+    }
+    Row(Style{gap: 12, align: AlignCenter}) {
+        ButtonWith(Style{test_id: "open"}, "Open") { open.set(true); }
+        ButtonWith(Style{test_id: "play"}, "Play") { playing.set(!playing.get()); }
+        Switch(Style{test_id: "sound", label: "Sound"}, sound.get(), void(bool on) { sound.set(on); });
+    }
+    Slider(Style{test_id: "level", width: 220}, level.get(), 0, 100, void(int v) { level.set(v); });
+    TextInput_bind(Input{style: Style{test_id: "name", width: 220}, placeholder: "Name"}, name);
+    Modal(open.get(), void() { open.set(false); }) {
+        Column(Style{background: kit.surface, padding: 20, gap: 8, width: 240}) {
+            ButtonWith(Style{test_id: "yes"}, "Yes") { open.set(false); }
+            ButtonWith(Style{test_id: "no"}, "No") { open.set(false); }
         }
     }
 }
@@ -77,6 +113,7 @@ void App() {
             ButtonWith(Style{test_id: "images"}, "Images") { scene.set(5); }
             ButtonWith(Style{test_id: "scroll"}, "Scroll") { scene.set(6); }
             ButtonWith(Style{test_id: "rtl"}, "RTL") { scene.set(7); }
+            ButtonWith(Style{test_id: "pad"}, "Pad") { scene.set(8); }
         }
         Scenes(scene.get());
     }
