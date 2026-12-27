@@ -5,6 +5,7 @@
 static SIZE measureLines(Node *node, int limit);
 static bool transformed(Node *node);
 static void refreshBlurs();
+static void placeRing(void);
 static void wheelAtTop(Node *node, int delta);
 
 // Views over others (host_glass.inc).
@@ -140,6 +141,7 @@ static int mixColor(int a, int b, double t) {
 static void applyOpacity(Node *node);
 static void placeWindow(Node *node);
 
+static void scrollTo(Node *node, double y, bool report);
 static void showAnimated(Animation &a, double t) {
     Node *node = a.node;
     double v = a.from + (a.to - a.from) * eased(t, a.easing);
@@ -148,6 +150,7 @@ static void showAnimated(Animation &a, double t) {
     else if (a.property == 2) { node->shownY = v; placeWindow(node); }
     else if (a.property == 4) { node->slideX = v; placeWindow(node); }
     else if (a.property == 5) {}
+    else if (a.property == 9) scrollTo(node, v, true);
     else if (a.property == 6) { node->frameT = t >= 1 ? 1 : v; placeWindow(node); }
     else if (a.property == 7 || a.property == 8) {
         if (a.property == 7) node->shownScale = v; else node->shownRotate = v;
@@ -175,6 +178,7 @@ static void stepAnimations() {
         } else i++;
     }
     for (auto &done : finished) done();
+    placeRing();
     for (auto &entry : nodes) {
         Node *node = entry.second;
         if (node->refreshSpinner) node = node->refreshSpinner;
@@ -430,6 +434,7 @@ static void scrollTo(Node *node, double y, bool report) {
     glassLater();
     ShowScrollBar(node->hwnd, SB_VERT, node->documentHeight > node->h + 0.5);
     if (!report) return;
+    placeRing();
     reportWindows();
     if (node->listening) {
         node->reportedViewport = node->h;

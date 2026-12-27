@@ -222,6 +222,7 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
     defer fs_list_free(&host_parts);
     fs_glob(join(p.ui.data, "hosts/windows/*.inc"), &host_parts);
     for (i in 0..host_parts.size) { host_sources.push(host_parts.data[i].data); }
+    host_sources.push(join(p.ui.data, "hosts/desktop_input.inc"));
     host_sources.push(windows_app_header(p, out));
     if (stale(host, &host_sources)) {
         Cmd cmd;
@@ -522,7 +523,7 @@ void windows_launch(Project* p) {
     env.push(reload.data);
     String port;
     defer String_free(&port);
-    String_appendf(&port, "UI_AGENT_PORT=%d", desktop_driver_port(p.root.data));
+    String_appendf(&port, "UI_AGENT_PORT=%d", desktop_driver_port(p.root.data, "windows"));
     env.push(port.data);
     string window = env_get("UI_AGENT_WINDOW");
     String size;

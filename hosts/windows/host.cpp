@@ -45,6 +45,7 @@ using std::min;
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -69,7 +70,7 @@ static const UINT WM_UI_TICK = WM_APP + 1;
 static const UINT WM_UI_RUN = WM_APP + 2;
 static const UINT WM_UI_GLASS = WM_APP + 3;
 // Timer ids: the core's timers are kTimerBase + token.
-static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5, kCaretTimer = 6;
+static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5, kCaretTimer = 6, kPadTimer = 7;
 static const UINT_PTR kTimerBase = 0x10000;
 // Menu commands.
 enum { kCmdClose = 100, kCmdUndo, kCmdCut, kCmdCopy, kCmdPaste, kCmdSelectAll, kCmdBack, kCmdAbout, kCmdRefresh };
@@ -594,6 +595,7 @@ static void buffered(HWND hwnd, HDC hdc, F paint) {
 #include "host_effects.inc"
 #include "host_glass.inc"
 #include "host_commit.inc"
+#include "host_pads.inc"
 #include "host_main.inc"
 #ifdef UI_TEST
 #include "host_conformance.inc"

@@ -137,6 +137,8 @@ static void ui_host_command(int request, int command, int count, const char **st
     } else if (command == 4) {
         HWND focus = GetFocus();
         if (focus && IsChild(mainWindow, focus)) SetFocus(mainWindow);
+    } else if (command == 14 && count >= 2) {
+        wantReveal(atoi(strings[0]), atoi(strings[1]));
     } else if (command == 5 && count >= 2) {
         shareText(wide(strings[0]), wide(strings[1]));
     } else if (command == 6 && count >= 1) {

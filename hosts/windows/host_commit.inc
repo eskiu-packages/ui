@@ -428,6 +428,10 @@ static void reportWindows() {
     }
 }
 
+static void settleInput(void);
+static void wantReveal(int id, int margin);
+static void forgetInput(void);
+static void reportPads(void);
 static void relayout() {
     RECT client;
     GetClientRect(rootWindow, &client);
@@ -445,6 +449,7 @@ static void relayout() {
     glassBeforeRedraw();
     RedrawWindow(mainWindow, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE);
     glassAfterRedraw();
+    settleInput();
 }
 
 #include "host_requests.inc"
@@ -490,6 +495,7 @@ static void restartCore(const std::string &path) {
     modals.clear();
     hovered.clear();
     gesture = {};
+    forgetInput();
     slidingIn.clear();
     std::vector<Node *> all;
     for (auto &entry : nodes) all.push_back(entry.second);
@@ -517,6 +523,7 @@ static void restartCore(const std::string &path) {
 #endif
     ui_start(launchExample);
     reportEnvironment();
+    reportPads();
     relayout();
     size_t slash = path.find_last_of("\\/");
     fprintf(stderr, "ui: restarted on %s\n", path.substr(slash == std::string::npos ? 0 : slash + 1).c_str());

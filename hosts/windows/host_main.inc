@@ -248,6 +248,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (wParam == kFramesTimer) { if (framesOn) ui_dispatch_frame(nowMs() / 1000.0); }
             else if (wParam == kAnimTimer) stepAnimations();
             else if (wParam == kCaretTimer) caretBlink();
+            else if (wParam == kPadTimer) pollPads(false);
             else if (wParam == kHoverTimer) updateHover();
             else if (wParam == kLongPressTimer) {
                 KillTimer(hwnd, kLongPressTimer);
@@ -308,7 +309,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             glassAllDirty();
             reportSystem();
             return 0;
-        case WM_ACTIVATEAPP: ui_report_active(wParam ? 1 : 0); return 0;
+        case WM_ACTIVATEAPP: ui_report_active(wParam ? 1 : 0); wakePads(wParam != 0); return 0;
         case WM_COMMAND:
             switch (LOWORD(wParam)) {
                 case kCmdClose: DestroyWindow(hwnd); return 0;
@@ -494,6 +495,7 @@ int main() {
             for (auto &entry : nodes) if (entry.second->hoverListening) { any = true; break; }
             if (any || !hovered.empty()) updateHover();
         }
+        if (watchInput(msg)) continue;
         // Escape is back: the newest modal closes, else the app's back.
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && (msg.hwnd == mainWindow || IsChild(mainWindow, msg.hwnd))) {
             ui_report_back();

@@ -214,12 +214,14 @@ static void applyAccent(Node *node) {
     if (node->hwnd && (node->kind == 9 || node->kind == 15)) InvalidateRect(node->hwnd, nullptr, TRUE);
 }
 
-// Props 73 to 91; false for any other code.
+static bool ringProp(Node *node, int code, int value);
+// Props 73 to 91, and the ring's; false for any other code.
 static bool styleProp(Node *node, int code, int value) {
     if (ui_layout_prop(node->yoga, code, value)) {
         if (node->kind == 3 && node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE);
         return true;
     }
+    if (ringProp(node, code, value)) return true;
     switch (code) {
     case 81:
         node->textAlign = value;
