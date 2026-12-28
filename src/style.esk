@@ -9,7 +9,9 @@ struct Key { bool set; int64 value; }
 Key key(int64 value) { return Key{true, value}; }
 
 // `line_height` is the distance between a text's lines in points (0: the font's own);
-// `italic` slants it. `z_index` stacks an element over its siblings with lower values (0, the
+// `italic` slants it. On a Text, `underline` and `strikethrough` draw a line under and through it, and
+// `letter_spacing` adds points between its letters (0.5; negative brings them closer).
+// `selectable` lets the user select and copy it. `z_index` stacks an element over its siblings with lower values (0, the
 // default, keeps the order of the children). `clip` hides what of the content falls outside
 // the element's box (its radius included). `layout_ms` animates the element's frame when the
 // layout moves or resizes it, over that many milliseconds with `easing` (0: no animation).
@@ -95,6 +97,7 @@ struct Style {
     int padding_top; int padding_right; int padding_bottom; int padding_left;
     int margin; int margin_top; int margin_right; int margin_bottom; int margin_left;
     int text_align; int max_lines; int shrink;
+    bool underline; bool strikethrough; double letter_spacing; bool selectable;
     int line_height; bool italic; int z_index; bool clip; int layout_ms;
 }
 

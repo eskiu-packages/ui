@@ -12,7 +12,10 @@
 //   7 listen, 8 unlisten
 //   9 string prop  prop u8 (1 label, 2 placeholder, 3 image source, 4 native view type,
 //                  5 font file, 6 grid columns, 7 grid rows, 8 accessibility value,
-//                  9 accessibility hint),
+//                  9 accessibility hint, 10 a RichText's runs, after its text; "": none),
+//                  a run is "flags,color,background,size,weight,spacing", 1F, font file, 1F,
+//                  link, 1F, text, 1E (flags: 1 italic, 2 underline, 4 strikethrough; colors
+//                  as prop 8; 0 or empty: the text's; spacing in thousandths of a point),
 //                  length u32, the bytes, a NUL
 //  11 named prop  (a native view's) name: length u32, the bytes, a NUL; value: the same
 //  10 command  (the id is a request id, not a node) command u8 (1 alert: title, message,
@@ -55,6 +58,8 @@
 // of prop 2), 77 margin top, 78 right, 79 bottom, 80 left (points), 81 text align
 // (TextAlign), 82 maximum lines (0: no limit; cut with an ellipsis), 83 shrink (flex-shrink),
 // 84 image listener (1: the host reports an Image's load or failure with ui_dispatch_image).
+// 101 lines on a text (1 under it, 2 through it), 102 letter spacing (thousandths of a
+// point), 103 what the user does with a Text (1 selects it, 2 presses links in it: sent first).
 // 85 line height (points; 0: the font's), 86 italic (1 or 0), 87 z index (stacking among
 // siblings; 0: the children's order), 88 clip (1: what falls outside the box, radius
 // included, is hidden), 89 a modal's presentation (Presentation: 0 the whole screen, 1 a

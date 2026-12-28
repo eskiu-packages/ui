@@ -119,6 +119,9 @@ string _ui_driver_prop_name(int code) {
     if (code == 98) { return "horizontal"; }
     if (code == 99) { return "snap"; }
     if (code == 100) { return "hide_indicator"; }
+    if (code == 101) { return "text_lines"; }
+    if (code == 102) { return "letter_spacing"; }
+    if (code == 103) { return "touch"; }
     return null;
 }
 
@@ -128,6 +131,7 @@ bool _ui_driver_prop_applies(int kind, int code, *int64 unset) {
     *unset = 0;
     if (code == 18) { *unset = -1; return kind == 9; }
     if (code == 19) { *unset = -1; return kind == 10; }
+    if (code >= 101) { return kind == 3; }
     if (code == 22 || code >= 98) { return kind == 6; }
     if (code == 23) { *unset = -1; return kind == 14; }
     if (code >= 32 && code <= 34) { *unset = kUnset; return kind == 15; }

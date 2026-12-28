@@ -155,6 +155,32 @@ string _ui_driver_answer(*JsonValue request, string source) {
         String_append(&_ui_drv.out, "}");
         return _ui_drv.out.data;
     }
+    // A link of a RichText, by its link or its text.
+    if (strcmp(op, "link") == 0) {
+        string target = _ui_driver_text(request, "target");
+        string wanted = _ui_driver_text(request, "text");
+        String error;
+        defer String_free(&error);
+        *Node node = _ui_driver_find(target, &error);
+        if (node == null) { return _ui_driver_error(op, error.data); }
+        String link;
+        defer String_free(&link);
+        if (wanted == null || !_ui_span_find(node, wanted, &link)) {
+            String_appendf(&error, "'%s' has no link '%s'", target, wanted == null ? "" : wanted);
+            return _ui_driver_error(op, error.data);
+        }
+        if (_ui_node_disabled(node)) {
+            String_appendf(&error, "'%s' is disabled (Style.disabled, on it or on an element around it)", target);
+            return _ui_driver_error(op, error.data);
+        }
+        ui_event_link(node.id, node.generation, link.data);
+        _ui_driver_flush();
+        _ui_driver_begin(op);
+        String_append(&_ui_drv.out, ", \"link\": ");
+        ui_json_string(&_ui_drv.out, link.data);
+        String_append(&_ui_drv.out, "}");
+        return _ui_drv.out.data;
+    }
     if (strcmp(op, "back") == 0) {
         bool handled = ui_back();
         _ui_driver_flush();

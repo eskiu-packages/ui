@@ -17,7 +17,8 @@
 // went to the foreground (value 1) or the background (value 0; no node), 20 long press, 21 submit (a TextInput's return key; text the field's text), 22 image (value
 // 1 an Image loaded, 0 it could not be), 23 the navigation's focus (value 1 it shows
 // on the node, 0 it left), 24 a gamepad button for the app (value the PadButton, extra 1 down),
-// 25 a button or key the focus navigation took (extra: _ui_dispatch_nav_event). An event 4 or 14
+// 25 a button or key the focus navigation took (extra: _ui_dispatch_nav_event), 26 a link of a
+// RichText was pressed (text its link). An event 4 or 14
 // with extra 1 comes from the navigation: the renderer does not show its value yet. A
 // layout's window position is in extra2 and extra3. A user's event (a press, an edit, a
 // toggle, a value, a refresh, a gesture, a submit) on a disabled node or one inside a
@@ -138,6 +139,14 @@ struct Ui {
     ScrollOptions next_scroll;
     fn(ScrollPosition)->void next_on_scroll;
     bool has_next_on_scroll;
+    // A RichText's runs while its block runs, then until its element takes them.
+    String next_spans;
+    String next_spans_text;
+    bool next_spans_linked;
+    bool in_spans;
+    bool has_next_spans;
+    fn(string)->void next_link;
+    bool has_next_link;
     fn()->void next_on_end;
     bool has_next_on_end;
     int next_end_before;
@@ -506,6 +515,11 @@ bool ui_event_submit(int id, int generation, string text) {
     return ui_post(Event{id, generation, 21, 0, text});
 }
 
+// The host's side: the user pressed a link of a RichText; `link` is only read during the call.
+bool ui_event_link(int id, int generation, string link) {
+    return ui_post(Event{id, generation, 26, 0, link});
+}
+
 // The host's side: an Image with a load listener loaded (true) or could not be loaded.
 bool ui_event_image(int id, int generation, bool loaded) {
     return ui_post(Event{id, generation, 22, loaded ? 1 : 0, null});
@@ -588,7 +602,7 @@ bool ui_dispatch_event(*Event event) {
 // True for the events a user's action makes: a press, an edit, a toggle, a refresh, a value,
 // a gesture, a long press, a submit (internal).
 bool _ui_user_event(int kind) {
-    return kind == 1 || kind == 2 || kind == 4 || kind == 7 || kind == 14 || kind == 17 || kind == 20 || kind == 21;
+    return kind == 1 || kind == 2 || kind == 4 || kind == 7 || kind == 14 || kind == 17 || kind == 20 || kind == 21 || kind == 26;
 }
 
 // True when node or one of its ancestors is disabled (Style.disabled) (internal).
@@ -677,6 +691,10 @@ bool _ui_dispatch_now(*Event event) {
     if (event.kind == 13 && node.has_on_hover) { node.on_hover(event.value != 0); return true; }
     if (event.kind == 20 && node.has_on_long_press) { node.on_long_press(); return true; }
     if (event.kind == 21 && node.has_on_submit) { node.on_submit(event.text == null ? "" : event.text); return true; }
+    if (event.kind == 26 && node.kind == 3 && event.text != null) {
+        if (node.has_on_link) { node.on_link(event.text); } else { ui_open_url(event.text); }
+        return true;
+    }
     if (event.kind == 22 && node.has_on_image) { node.on_image(event.value != 0); return true; }
     if (event.kind == 11 && node.has_on_layout) {
         node.on_layout(Frame{event.value, event.extra, event.width, event.height, event.extra2, event.extra3});
@@ -738,6 +756,8 @@ void ui_shutdown() {
     if (ui.has_next_pan) { ui_release_pan(ui.next_pan); }
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); }
+    if (ui.has_next_link) { ui_release_text(ui.next_link); }
+    String_free(&ui.next_spans); String_free(&ui.next_spans_text);
     if (ui.has_next_on_scroll) { ui_release_scroll(ui.next_on_scroll); }
     if (ui.has_next_on_end) { ui_release_closure(ui.next_on_end); }
     for (i in 0..ui.scroll_moves.size) { free(ui.scroll_moves.data[i].test_id); }

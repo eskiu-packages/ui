@@ -34,7 +34,7 @@ struct Node {
     int gap;
     int padding;
     // The value last sent for each int prop (by code), so only a change is sent again.
-    int64[101] props;
+    int64[104] props;
     *Node parent;
     List<*Node> children;
     List<*Node> emitted;
@@ -114,6 +114,10 @@ struct Node {
     // ui_on_submit's handler (a TextInput's return key).
     fn(string)->void on_submit;
     bool has_on_submit;
+    // A RichText's runs, as sent (prop string 10), and ui_on_link's handler.
+    string spans;
+    fn(string)->void on_link;
+    bool has_on_link;
     // ui_on_image's handler (an Image loaded, or failed to).
     fn(bool)->void on_image;
     bool has_on_image;
@@ -417,7 +421,7 @@ void ui_unmount(*Node node) {
         ui_release_item(node.on_item);
         ui_release_cell(node.on_cell);
         free(node.text); free(node.label); free(node.placeholder); free(node.font); free(node.source);
-        free(node.grid_columns); free(node.grid_rows); free(node.value); free(node.hint);
+        free(node.grid_columns); free(node.grid_rows); free(node.value); free(node.hint); free(node.spans);
         free(node.test_id);
         _ui_focus_free(node.focus);
         _ui_free_pairs(&node.native_props);
@@ -428,6 +432,7 @@ void ui_unmount(*Node node) {
         if (node.has_on_pan) { ui_release_pan(node.on_pan); }
         if (node.has_on_submit) { ui_release_text(node.on_submit); }
         if (node.has_on_image) { ui_release_bool(node.on_image); }
+        if (node.has_on_link) { ui_release_text(node.on_link); }
         if (node.has_on_scroll) { ui_release_scroll(node.on_scroll); }
         if (node.has_on_end) { ui_release_closure(node.on_end); }
         if (node.list != null) { node.list.heights.free(); free(node.list); }
@@ -501,6 +506,10 @@ bool _ui_same_element(*Node old, bool refresh) {
     ui_require(kind == 6 || !ui.has_next_on_scroll, "ui_on_scroll must come right before a scroll or a list");
     ui_require(!refresh || !ui.next_scroll.horizontal, "a horizontal scroll has no RefreshControl");
     ui_require(parent != null, "element outside render");
+    ui_require(!ui.in_spans, "a RichText's block holds Span, SpanWith and Link only");
+    ui_require(kind == 3 || !ui.has_next_link, "ui_on_link must come right before a RichText");
+    // What the user does with a Text: 1 select it, 2 press its links.
+    int touch = kind == 3 ? (style.selectable ? 1 : 0) | (ui.has_next_spans && ui.next_spans_linked ? 2 : 0) : 0;
     // A keyed child matches the old child with its key, an unkeyed one the old unkeyed
     // child at its position; either only if the kind is the same.
     *Node node = null;
@@ -571,7 +580,7 @@ bool _ui_same_element(*Node old, bool refresh) {
         }
     }
     if (candidate != null && !candidate.seen && candidate.kind == kind
-        && _ui_same_element(candidate, refresh)) { node = candidate; }
+        && _ui_same_element(candidate, refresh) && (kind != 3 || (candidate.props[103] != 0) == (touch != 0))) { node = candidate; }
     bool fresh = node == null;
     if (fresh) {
         node = alloc<Node>(1);
@@ -618,6 +627,10 @@ bool _ui_same_element(*Node old, bool refresh) {
             fn(string)->void old_submit = node.on_submit;
             ui_retire(void() { ui_release_text(old_submit); });
         }
+        if (node.has_on_link) {
+            fn(string)->void old_link = node.on_link;
+            ui_retire(void() { ui_release_text(old_link); });
+        }
         if (node.has_on_image) {
             fn(bool)->void old_image = node.on_image;
             ui_retire(void() { ui_release_bool(old_image); });
@@ -655,6 +668,8 @@ bool _ui_same_element(*Node old, bool refresh) {
     if (style.key.set && parent.new_keys.mask != 0) { parent.new_keys.put(style.key.value, node); }
     // Which way a scroll goes is the first thing the host hears of it: its view depends on it.
     if (kind == 6) { ui_prop(node, fresh, 98, ui.next_scroll.horizontal ? 1 : 0, 0); }
+    // So is whether the user selects a text or presses its links.
+    if (kind == 3) { ui_prop(node, fresh, 103, touch, 0); }
     // A transition first, so the changes after it in this commit are animated by it.
     ui_prop(node, fresh, 39, style.transition_ms, 0);
     ui_prop(node, fresh, 40, style.easing, 0);
@@ -746,6 +761,10 @@ bool _ui_same_element(*Node old, bool refresh) {
     ui_prop(node, fresh, 83, style.shrink, 0);
     ui_prop(node, fresh, 85, style.line_height, 0);
     ui_prop(node, fresh, 86, style.italic ? 1 : 0, 0);
+    if (kind == 3) {
+        ui_prop(node, fresh, 101, (style.underline ? 1 : 0) | (style.strikethrough ? 2 : 0), 0);
+        ui_prop(node, fresh, 102, _ui_thousandths(style.letter_spacing), 0);
+    }
     ui_prop(node, fresh, 87, style.z_index, 0);
     ui_prop(node, fresh, 88, style.clip ? 1 : 0, 0);
     ui_prop(node, fresh, 90, style.layout_ms, 0);
@@ -884,6 +903,15 @@ bool _ui_same_element(*Node old, bool refresh) {
         if (previous != null) { ui_retire(void() { free(previous); }); }
         node.text = ui_copy(text);
         _ui_emit(3, node, 0);
+    }
+    if (kind == 3) {
+        node.has_on_link = ui.has_next_link;
+        node.on_link = ui.next_link;
+        ui.has_next_link = false;
+        // After the text, which they hold too.
+        bool rich = ui.has_next_spans;
+        ui.has_next_spans = false;
+        if (ui_update_string(&node.spans, rich ? ui.next_spans.data : null)) { _ui_emit_string_prop(node, 10, node.spans); }
     }
     parent.emitted.push(node);
     _ui_run(node);

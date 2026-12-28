@@ -224,6 +224,9 @@ void ui_drop_staged() {
     if (ui.has_next_long_press) { ui_release_closure(ui.next_long_press); ui.has_next_long_press = false; }
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); ui.has_next_submit = false; }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); ui.has_next_image = false; }
+    if (ui.has_next_link) { ui_release_text(ui.next_link); ui.has_next_link = false; }
+    ui.in_spans = false;
+    ui.has_next_spans = false;
     ui.has_next_style = false;
     ui.next_presentation = 0;
     ui.next_appear = 0;

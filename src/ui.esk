@@ -43,6 +43,7 @@ import "elements/focus.esk";
 import "elements/layout.esk";
 import "elements/scroll.esk";
 import "elements/text.esk";
+import "elements/richtext.esk";
 import "elements/input.esk";
 import "elements/media.esk";
 import "elements/lists.esk";
