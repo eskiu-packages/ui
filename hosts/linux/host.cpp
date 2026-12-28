@@ -124,6 +124,9 @@ struct Node {
     int secure = 0, keyboard = 0, capitalize = 0, autocorrect = 1;
     bool multiline = false, submitListening = false;
     std::string placeholder;
+    // Its props 105 to 107 (host_field.inc), and the selection the app was told.
+    int hintColor = 0, toldStart = -1, toldEnd = -1;
+    bool readOnly = false, selecting = false, selectionAsked = false;
     // A pan in progress: started (past the slop), the last points for the velocity.
     bool panning = false;
     double panX = 0, panY = 0, panT = 0, velX = 0, velY = 0;
@@ -527,6 +530,7 @@ static const int kUnset = -1000000;
 #include "host_views.inc"
 #include "host_props.inc"
 #include "host_access.inc"
+#include "host_field.inc"
 static bool quitting;
 #include "host_pads.inc"
 #include "host_fetch.inc"

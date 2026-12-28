@@ -245,6 +245,7 @@ static void applyProp(Node *node, int code, int value) {
         if (ringProp(node, code, value) || scrollProp(node, code, value)) break;
         if (code >= 57 && code <= 64) applyAccessProp(node, code, value);
         else if (code >= 65 && code <= 72) applyInputProp(node, code, value);
+        else if (code >= 104 && code <= 107) applyFieldProp(node, code, value);
         break;
     }
 }
@@ -271,9 +272,8 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         else if (kind == 10 && node->kind == 3) { node->spans = ui_spans(text); showText(node); applyFont(node); }
         else if (kind == 5) { node->fontFile = value; applyFont(node); }
         else if (kind == 2 && node->kind == 5 && node->content) {
-            // A multiline field (GtkTextView) has no placeholder: it is kept for a one-line one.
             node->placeholder = value;
-            if (GTK_IS_ENTRY(node->content)) gtk_entry_set_placeholder_text(GTK_ENTRY(node->content), value.c_str());
+            applyPlaceholder(node);
         }
         else if (kind == 3 && node->kind == 7) loadImage(node, text);
     } else if (op == 3) {
@@ -424,6 +424,8 @@ static void ui_host_command(int request, int command, int count, const char **st
         gtk_root_set_focus(GTK_ROOT(window), nullptr);
     } else if (command == 14 && count >= 2) {
         wantReveal(atoi(strings[0]), atoi(strings[1]));
+    } else if (command == 17 && count >= 3) {
+        selectText(atoi(strings[0]), atoi(strings[1]), atoi(strings[2]));
     } else if (command == 15 && count >= 3) {
         wantScroll(atoi(strings[0]), atoi(strings[1]), strings[2][0] == '1');
     } else if (command == 5 && count >= 2) {

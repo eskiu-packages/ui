@@ -45,6 +45,19 @@ static void applyEntryAlign(Node *node) {
     gtk_editable_set_alignment(GTK_EDITABLE(node->content), node->textAlign == 2 ? 0.5f : node->textAlign == 3 ? 1.0f : 0.0f);
 }
 
+// CSS for every widget on the display.
+static void addCss(const char *css) {
+    GtkCssProvider *provider = gtk_css_provider_new();
+#if GTK_CHECK_VERSION(4, 12, 0)
+    gtk_css_provider_load_from_string(provider, css);
+#else
+    gtk_css_provider_load_from_data(provider, css, -1);
+#endif
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(provider),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    g_object_unref(provider);
+}
+
 // A switch's or a slider's accent (Style.color): a CSS class per color on the display, the
 // switch's track when on, the slider's filled part and its thumb.
 static void applyAccent(Node *node) {
@@ -66,15 +79,7 @@ static void applyAccent(Node *node) {
                  "scale.%s highlight { background-color: %s; border-color: %s; }\n"
                  "scale.%s slider { background-color: %s; border-color: %s; }\n",
                  name, color, name, color, color, name, color, color);
-        GtkCssProvider *provider = gtk_css_provider_new();
-#if GTK_CHECK_VERSION(4, 12, 0)
-        gtk_css_provider_load_from_string(provider, css);
-#else
-        gtk_css_provider_load_from_data(provider, css, -1);
-#endif
-        gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(provider),
-                                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-        g_object_unref(provider);
+        addCss(css);
         found = classes.emplace(node->textColor, name).first;
     }
     gtk_widget_add_css_class(node->content, found->second.c_str());

@@ -175,6 +175,14 @@ static GtkWidget *newEntry(Node *node) {
     return entry;
 }
 
+// host_field.inc
+static void applyPlaceholder(Node *node);
+static void applyReadOnly(Node *node);
+static void showHint(Node *node);
+static void watchSelection(Node *node);
+static void selectionOf(Node *node, int *from, int *to);
+static void setSelection(Node *node, int from, int to);
+
 static std::string inputText(Node *node) {
     if (!node->content) return "";
     if (!GTK_IS_TEXT_VIEW(node->content)) return gtk_editable_get_text(GTK_EDITABLE(node->content));
@@ -187,18 +195,18 @@ static std::string inputText(Node *node) {
     return out;
 }
 
-// The field's text, when it differs (the cursor goes to the end).
+// The field's text, when it differs (the cursor stays at the end when it was there, else where
+// it was).
 static void setInputText(Node *node, const char *value) {
-    if (!node->content || inputText(node) == value) return;
-    if (!GTK_IS_TEXT_VIEW(node->content)) {
-        gtk_editable_set_text(GTK_EDITABLE(node->content), value);
-        return;
-    }
-    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(node->content));
-    gtk_text_buffer_set_text(buffer, value, -1);
-    GtkTextIter end;
-    gtk_text_buffer_get_end_iter(buffer, &end);
-    gtk_text_buffer_place_cursor(buffer, &end);
+    if (!node->content) return;
+    std::string old = inputText(node);
+    if (old == value) return;
+    int from = 0, to = 0, length = (int)g_utf8_strlen(value, -1);
+    selectionOf(node, &from, &to);
+    int at = to >= (int)g_utf8_strlen(old.c_str(), -1) ? length : std::min(to, length);
+    if (GTK_IS_TEXT_VIEW(node->content)) gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(node->content)), value, -1);
+    else gtk_editable_set_text(GTK_EDITABLE(node->content), value);
+    setSelection(node, at, at);
 }
 
 // A multiline field's font and color: one tag over all of its text (inserted text takes no
@@ -234,6 +242,7 @@ static void onTextBuffer(GtkTextBuffer *buffer, gpointer view) {
     tagAll(buffer);
     Node *node = nodeOfContent(GTK_WIDGET(view));
     if (!live(node)) return;
+    showHint(node);
     // It grows with its text.
     if (node->yoga) YGNodeMarkDirty(node->yoga);
     if (!applying) relayout();
@@ -293,7 +302,9 @@ static void setMultiline(Node *node, bool on) {
     applying = true;
     setInputText(node, text.c_str());
     applying = was;
-    if (!on) gtk_entry_set_placeholder_text(GTK_ENTRY(next), node->placeholder.c_str());
+    applyPlaceholder(node);
+    applyReadOnly(node);
+    watchSelection(node);
     applyInputOptions(node);
     applyStyled(node);
     applyFont(node);

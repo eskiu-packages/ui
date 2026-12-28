@@ -10,6 +10,7 @@ static double textScale = 1;
 static double fontPixels(Node *node) { return (node->fontSize > 0 ? node->fontSize : kTextSize) * textScale; }
 // A multiline field's font (host_access.inc).
 static void applyTextViewFont(Node *node);
+static void applyPlaceholder(Node *node);
 
 // A font file from the app's assets, added to fontconfig once; its family, or "" when it does
 // not load.
@@ -115,10 +116,12 @@ static void applyFont(Node *node) {
         pango_attr_list_unref(list);
     } else if (node->kind == 5 && GTK_IS_TEXT_VIEW(node->content)) {
         applyTextViewFont(node);
+        applyPlaceholder(node);
     } else if (node->kind == 5) {
         PangoAttrList *list = textAttributes(node, true, true);
         gtk_entry_set_attributes(GTK_ENTRY(node->content), list);
         pango_attr_list_unref(list);
+        applyPlaceholder(node);
     }
     if (node->yoga) YGNodeMarkDirty(node->yoga);
 }
