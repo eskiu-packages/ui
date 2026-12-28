@@ -65,6 +65,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   driver port, so one answered for the other.
 - `layout` and `expect ID hidden` said that rows a scroll cuts off show, on macOS 27 and Android;
   on Linux they were behind a scroll made just before.
+- On macOS the views of removed elements were never freed: an app that kept making elements used more and more
+  memory. Typing in a multiline field of a screen that was sliding out could use freed memory.
 - On macOS an app closed at its first text when the system's language is written right to left.
 - On Linux the first `layout` after the start could say that nothing shows.
 

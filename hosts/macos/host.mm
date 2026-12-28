@@ -129,6 +129,14 @@ static void relayout(void);
 // The input the app focused (prop 3), until it is laid out in the window.
 static __weak UiHostNode *wantsFocus;
 static UiHostNode *nodeOf(NSView *view) { return view ? [viewNodes objectForKey:view] : nil; }
+// Drops a view of a node, and the view inside it that is the node's too (a scroll's document, a
+// text area's text). The table holds the node and the node its view, so an entry goes only here:
+// every view of a removed node has to be dropped, or both stay for good.
+static void forgetView(NSView *view) {
+    if (!view) return;
+    [viewNodes removeObjectForKey:view];
+    if ([view isKindOfClass:NSScrollView.class]) [viewNodes removeObjectForKey:((NSScrollView *)view).documentView];
+}
 // From host_access.inc: Style.disabled on the node or above it, and what a view with an
 // element role and no label of its own reads (nil for other views).
 static bool disabledAbove(UiHostNode *node);
@@ -336,9 +344,12 @@ static NSColor *backgroundOf(UiHostNode *node);
 // A scroll view clears its layer's background as it updates: the app's again.
 - (BOOL)wantsUpdateLayer { return YES; }
 - (void)updateLayer {
+    id kept = (__bridge id)self.layer.backgroundColor;
     [super updateLayer];
     UiHostNode *node = nodeOf(self);
-    if (node && !node.gradient) self.layer.backgroundColor = backgroundOf(node).CGColor;
+    // Without a node it is in a screen sliding out: as it was.
+    if (!node) self.layer.backgroundColor = (__bridge CGColorRef)kept;
+    else if (!node.gradient) self.layer.backgroundColor = backgroundOf(node).CGColor;
 }
 @end
 

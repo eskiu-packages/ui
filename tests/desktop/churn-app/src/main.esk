@@ -1,0 +1,54 @@
+// Elements of every kind removed and made again at each turn (tests/desktop/churn.py): the host
+// has to let go of the removed ones.
+import <string>;
+import <ui>;
+
+*Router router;
+
+void Fresh(int turn) {
+    Column(Style{key: key(turn), gap: 8}) {
+        Text("Text");
+        Button("Button") {}
+        Switch(Style{}, true, void(bool value) {});
+        Slider(Style{width: 100, height: 24}, 40, 0, 100, void(int value) {});
+        TextInput(Input{value: "field"}, void(string text) {});
+        TextInput(Input{value: "area", multiline: true}, void(string text) {});
+        TextInput(Input{value: "secret", secure: true}, void(string text) {});
+        Scroll(Style{width: 200, height: 40}) { for (i in 0..3) { Text("Row"); } }
+        // With both, its children are in a view of their own.
+        Column(Style{clip: true, shadow: 6, radius: 8, padding: 8, background: rgb(255, 255, 255)}) { Text("Clipped"); }
+        FlatList(Style{width: 200, height: 60}, 50, 20, void(int row) { Text("Item"); });
+    }
+}
+
+void Home() {
+    *Signal<int> turn = use_signal<int>(0);
+    *Signal<bool> open = use_signal<bool>(false);
+    Column(Style{padding: 16, gap: 8}) {
+        ButtonWith(Style{test_id: "turn"}, "Turn") { turn.set(turn.get() + 1); }
+        ButtonWith(Style{test_id: "open"}, "Open") { open.set(true); }
+        ButtonWith(Style{test_id: "push"}, "Push") { router.push("/next"); }
+        TextWith(Style{test_id: "turns"}, textf("%d turns", turn.get()));
+        Fresh(turn.get());
+        Modal(open.get(), void() { open.set(false); }) {
+            Column(Style{padding: 16}) { ButtonWith(Style{test_id: "close"}, "Close") { open.set(false); } }
+        }
+    }
+}
+
+void ui_app_start(int which) {
+    router = router_new("/");
+    ui_mount() {
+        Navigator(router, void(string route) {
+            if (route_match("/next", route, null)) {
+                Column(Style{padding: 16, gap: 8}) {
+                    ButtonWith(Style{test_id: "back"}, "Back") { router.back(); }
+                    TextInput(Input{value: "area", multiline: true}, void(string text) {});
+                    Scroll(Style{width: 200, height: 40}) { Text("Row"); }
+                }
+            } else { Home(); }
+        });
+    }
+}
+
+void ui_app_stop() { router.free(); }

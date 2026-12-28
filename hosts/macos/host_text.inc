@@ -176,8 +176,7 @@ static void swapInput(UiHostNode *node) {
     if (focused) [window makeFirstResponder:nil];
     [old.superview addSubview:view positioned:NSWindowAbove relativeTo:old];
     [old removeFromSuperview];
-    [viewNodes removeObjectForKey:old];
-    if (isTextArea(old)) [viewNodes removeObjectForKey:((UiTextArea *)old).textView];
+    forgetView(old);
     [viewNodes setObject:node forKey:view];
     node.view = view;
     setInputText(view, text);

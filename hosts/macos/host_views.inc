@@ -529,6 +529,9 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             [NSNotificationCenter.defaultCenter removeObserver:events name:nil object:node.view];
         }
         ui_grid_free(node.yoga);
+        // What is still on screen (a screen sliding out) has no node from here on.
+        forgetView(node.view);
+        forgetView(node.clipView);
         [nodes removeObjectForKey:@(id)];
     } else if (op == 7 || op == 8) {
         node.listening = op == 7;
