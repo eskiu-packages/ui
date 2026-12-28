@@ -10,7 +10,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.EditText;
-import android.widget.ScrollView;
 import java.util.HashMap;
 
 // The focus navigation and gamepads (docs/hosts.md): the pads, the keys and the kind of input
@@ -179,7 +178,7 @@ final class UiPads implements InputManager.InputDeviceListener {
 
     // ---- where an element is ----
 
-    private boolean isScroll(ViewParent view) { return view instanceof ScrollView && activity.nodes.containsValue(view); }
+    private boolean isScroll(ViewParent view) { return UiScrolls.is(view) && activity.nodes.containsValue(view); }
     // ui_host_frame_of: the state (0 not on screen, 1 on it, 2 out of a scroll's view) and the
     // frame in points in the window.
     static int[] frameOf(int id) {
@@ -210,21 +209,23 @@ final class UiPads implements InputManager.InputDeviceListener {
         revealId = 0;
         if (view == null || !view.isShown()) return;
         Rect box = inWindow(view);
-        box.inset(0, -revealMargin);
+        box.inset(-revealMargin, -revealMargin);
         // Each scroll around it moves as little as it takes; the ones outside see it where the
         // ones inside leave it.
         for (ViewParent up = view.getParent(); up != null; up = up.getParent()) {
             if (!isScroll(up)) continue;
-            ScrollView scroll = (ScrollView)up;
+            View scroll = (View)up;
+            boolean sideways = UiScrolls.sideways(scroll);
             Rect room = inWindow(scroll);
-            int above = box.top - room.top, below = box.bottom - room.bottom;
-            int want = above < 0 || (below > 0 && box.height() > room.height()) ? above : Math.max(below, 0);
-            int from = scroll.getScrollY(), most = scroll.getChildAt(0).getHeight() - scroll.getHeight();
-            int to = Math.max(0, Math.min(most, from + want));
-            if (to == from) continue;
-            box.offset(0, from - to);
-            if (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()) scroll.smoothScrollTo(scroll.getScrollX(), to);
-            else scroll.scrollTo(scroll.getScrollX(), to);
+            int before = sideways ? box.left - room.left : box.top - room.top;
+            int after = sideways ? box.right - room.right : box.bottom - room.bottom;
+            boolean longer = sideways ? box.width() > room.width() : box.height() > room.height();
+            int want = before < 0 || (after > 0 && longer) ? before : Math.max(after, 0);
+            if (want == 0) continue;
+            // The offset counts from the right in a sideways scroll laid out right to left.
+            int sign = UiScrolls.fromRight(scroll) ? -1 : 1, from = UiScrolls.at(scroll);
+            int by = (UiScrolls.go(scroll, from + sign * want, true) - from) * sign;
+            box.offset(sideways ? -by : 0, sideways ? 0 : -by);
         }
     }
 
@@ -245,6 +246,7 @@ final class UiPads implements InputManager.InputDeviceListener {
     }
     // Once a commit is laid out.
     void committed() {
+        activity.scrolls.settle();
         if (revealId != 0) revealWanted();
         View view = ringed == 0 ? null : activity.nodes.get(ringed);
         ViewGroup parent = view != null && view.getParent() instanceof ViewGroup ? (ViewGroup)view.getParent() : null;

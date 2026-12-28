@@ -9,7 +9,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.io.File;
@@ -202,10 +201,10 @@ final class UiSelfTest {
         if (view instanceof android.widget.SeekBar) return "slider";
         if (view instanceof Button) return "button";
         if (view instanceof ProgressBar) return "progressbar";
-        if (view instanceof ViewGroup && view.isClickable() && !(view instanceof ScrollView)) return "button";
+        if (view instanceof ViewGroup && view.isClickable() && !UiScrolls.is(view)) return "button";
         if (view instanceof EditText) return "textfield";
         if (view instanceof ImageView) return "image";
-        if (view instanceof ScrollView) return "scroll";
+        if (UiScrolls.is(view)) return "scroll";
         if (view instanceof TextView) return "text";
         return "group";
     }

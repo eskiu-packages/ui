@@ -2,7 +2,6 @@ package org.eskiu.ui;
 
 import android.view.View;
 import android.widget.EditText;
-import android.widget.ScrollView;
 
 // The driver's host side (hosts/driver.h, docs/agents.md), called from the native code of a
 // dev build only. Input is the platform's: a click, the field's text, the scroll view's
@@ -30,10 +29,9 @@ final class UiDriver {
     }
     String scroll(int id, int dy) {
         View view = activity.nodes.get(id);
-        if (!(view instanceof ScrollView)) return "error: not a scroll view";
+        if (!UiScrolls.is(view)) return "error: not a scroll view";
         float d = activity.density();
-        view.scrollBy(0, Math.round(dy * d));
-        return String.valueOf(Math.round(view.getScrollY() / d));
+        return String.valueOf(Math.round(UiScrolls.go(view, UiScrolls.at(view) + Math.round(dy * d), false) / d));
     }
     String layout() {
         StringBuilder rows = new StringBuilder();

@@ -3,6 +3,7 @@
 #include <yoga/Yoga.h>
 #include "../commit.h"
 #include "../grid.h"
+#include "../scroll.h"
 #include "ui_native.h"
 #include <string>
 #include <algorithm>
@@ -40,7 +41,8 @@ static jmethodID scheduleMethod, cancelMethod, committedMethod, contentMethod, c
     screenHeightMethod;
 static YGNodeRef root;
 static std::unordered_map<int, YGNodeRef> nodes;
-static std::unordered_map<int, int> scrolls;
+// Scrolls, and whether each goes sideways (prop 98).
+static std::unordered_map<int, bool> scrolls;
 // Modals: each its own layout root, laid out over the whole screen.
 static std::vector<int> modals;
 // Each node's generation, and the frames last reported for the nodes the app listens to
@@ -65,13 +67,18 @@ static YGSize measure(YGNodeConstRef node, float width, YGMeasureMode wm, float 
     float scale = env->CallFloatMethod(activity, scaleMethod);
     return {static_cast<float>(size >> 32) / scale, static_cast<float>(size & 0xffffffffLL) / scale};
 }
+static bool sideways(YGNodeRef node) {
+    auto scroll = scrolls.find(static_cast<int>(reinterpret_cast<intptr_t>(YGNodeGetContext(node))));
+    return scroll != scrolls.end() && scroll->second;
+}
 static void place(YGNodeRef parent) {
+    const float shift = sideways(parent) ? ui_scroll_size(parent, true, direction == YGDirectionRTL).shift : 0;
     for (size_t i = 0; i < YGNodeGetChildCount(parent); i++) {
         YGNodeRef node = YGNodeGetChild(parent, i);
         // A hidden screen keeps its frame (it stays under a push's slide).
         if (YGNodeStyleGetDisplay(node) == YGDisplayNone) continue;
         int id = static_cast<int>(reinterpret_cast<intptr_t>(YGNodeGetContext(node)));
-        env->CallVoidMethod(activity, placeMethod, id, YGNodeLayoutGetLeft(node), YGNodeLayoutGetTop(node),
+        env->CallVoidMethod(activity, placeMethod, id, YGNodeLayoutGetLeft(node) + shift, YGNodeLayoutGetTop(node),
                             YGNodeLayoutGetWidth(node), YGNodeLayoutGetHeight(node));
         checked(); place(node);
         auto listening = layouts.find(id);
@@ -79,7 +86,7 @@ static void place(YGNodeRef parent) {
             // Laid out now, with its ancestors: its window position is final.
             jlong window = env->CallLongMethod(activity, windowMethod, id);
             checked();
-            std::array<int, 6> frame = {static_cast<int>(std::lround(YGNodeLayoutGetLeft(node))),
+            std::array<int, 6> frame = {static_cast<int>(std::lround(YGNodeLayoutGetLeft(node) + shift)),
                                         static_cast<int>(std::lround(YGNodeLayoutGetTop(node))),
                                         static_cast<int>(std::lround(YGNodeLayoutGetWidth(node))),
                                         static_cast<int>(std::lround(YGNodeLayoutGetHeight(node))),
@@ -89,15 +96,9 @@ static void place(YGNodeRef parent) {
                 ui_dispatch_layout(id, generations[id], frame[0], frame[1], frame[2], frame[3], frame[4], frame[5]);
             }
         }
-        // A scroll view's content is as tall as its lowest child.
         if (scrolls.count(id)) {
-            float bottom = 0;
-            for (size_t j = 0; j < YGNodeGetChildCount(node); j++) {
-                YGNodeRef child = YGNodeGetChild(node, j);
-                bottom = std::max(bottom, YGNodeLayoutGetTop(child) + YGNodeLayoutGetHeight(child));
-            }
-            env->CallVoidMethod(activity, contentMethod, id, YGNodeLayoutGetWidth(node),
-                                bottom + YGNodeLayoutGetPadding(node, YGEdgeBottom));
+            UiScrollSize size = ui_scroll_size(node, sideways(node), direction == YGDirectionRTL);
+            env->CallVoidMethod(activity, contentMethod, id, size.width, size.height);
             checked();
         }
     }
@@ -147,7 +148,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         if (measured) YGNodeSetMeasureFunc(node, measure);
         else YGNodeStyleSetFlexDirection(node, kind == 2 ? YGFlexDirectionRow : YGFlexDirectionColumn);
         // A scroll shrinks to the space its parent has, as React Native's ScrollView.
-        if (kind == 6) { YGNodeStyleSetOverflow(node, YGOverflowScroll); YGNodeStyleSetFlexShrink(node, 1); scrolls[id] = 1; }
+        if (kind == 6) { YGNodeStyleSetOverflow(node, YGOverflowScroll); YGNodeStyleSetFlexShrink(node, 1); scrolls[id] = false; }
         if (kind == 11) YGNodeStyleSetDisplay(node, YGDisplayNone);
         if (kind == 12) modals.push_back(id);
         generations[id] = generation;
@@ -158,7 +159,10 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         if (op == 9) ui_grid_tracks(node, kind, text);
         // Props: the code in kind (1 gap, 2 padding), the value in before.
         if (op == 2) {
-            if (kind == 1) YGNodeStyleSetGap(node, YGGutterAll, before);
+            if (kind == 98) {
+                scrolls[id] = before != 0;
+                YGNodeStyleSetFlexDirection(node, before ? YGFlexDirectionRow : YGFlexDirectionColumn);
+            } else if (kind == 1) YGNodeStyleSetGap(node, YGGutterAll, before);
             // A measured view (an EditText) applies its own padding: Yoga's would count twice.
             else if (kind == 2) YGNodeStyleSetPadding(node, YGEdgeAll, YGNodeHasMeasureFunc(node) ? 0 : before);
             else if (kind == 4) { if (before) YGNodeStyleSetWidth(node, before); else YGNodeStyleSetWidthAuto(node); }
@@ -413,8 +417,8 @@ extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeInsets(JNIE
 extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeActive(JNIEnv *current, jobject, jint value) {
     env = current; ui_report_active(value);
 }
-extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeScroll(JNIEnv *current, jobject, jint id, jint generation, jint offset, jint viewport) {
-    env = current; ui_dispatch_scroll(id, generation, offset, viewport);
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeScroll(JNIEnv *current, jobject, jint id, jint generation, jint offset, jint viewport, jint content) {
+    env = current; ui_dispatch_scroll(id, generation, offset, viewport, content);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeToggle(JNIEnv *current, jobject, jint id, jint generation, jint on) {
     env = current; ui_dispatch_toggle(id, generation, on);

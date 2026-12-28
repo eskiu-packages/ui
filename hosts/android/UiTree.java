@@ -9,7 +9,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.util.HashMap;
@@ -21,8 +20,6 @@ final class UiTree {
     UiTree(UiActivity activity) { this.activity = activity; }
 
     final java.util.HashSet<Integer> modalIds = new java.util.HashSet<>();
-    // Scroll views whose offset the core wants (virtual lists), and the viewport last reported.
-    final HashMap<Integer, Integer> scrollViewports = new HashMap<>();
 
     // Whether a view's events still go to the app: a screen that slides out stays on the
     // window for a moment after its nodes are gone, and an id can belong to a new node.
@@ -115,20 +112,7 @@ final class UiTree {
                 image.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 view = image;
             } else if (kind == 6) {
-                // A ScrollView holds one child: the group its children go into.
-                // It clips its content to the viewport itself: a parent that lets its children
-                // overflow (UiYogaGroup) turns off the clip the ScrollView relies on.
-                ScrollView scroll = new ScrollView(a) {
-                    @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
-                        int save = canvas.save();
-                        canvas.clipRect(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight());
-                        super.dispatchDraw(canvas);
-                        canvas.restoreToCount(save);
-                    }
-                };
-                scroll.addView(new UiYogaGroup(a));
-                scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> reportScroll(id, (ScrollView)v));
-                view = scroll;
+                view = a.scrolls.create(id, false);
             } else if (kind == 13) {
                 view = new FrameLayout(a);
             } else view = new UiYogaGroup(a);
@@ -162,6 +146,7 @@ final class UiTree {
             if (kind >= 57 && kind <= 64) a.access.prop(id, view, kind, before);
             else if (kind >= 65 && kind <= 72) { if (view instanceof EditText) a.input.prop(id, (EditText)view, kind, before); }
             else if (kind >= 94 && kind <= 97) a.pads.prop(id, kind, before);
+            else if (a.scrolls.prop(id, view, kind, before)) {}
             else if (!a.style.prop(id, view, kind, before)) a.props.prop(id, view, kind, before);
         }
         else if (op == 4 || op == 5) {
@@ -175,7 +160,7 @@ final class UiTree {
                 return;
             }
             ViewGroup group = nodes.containsKey(parent) ? (ViewGroup)nodes.get(parent) : a.root;
-            if (group instanceof ScrollView) group = (ViewGroup)group.getChildAt(0);
+            if (UiScrolls.is(group)) group = (ViewGroup)group.getChildAt(0);
             if (view.getParent() != null) ((ViewGroup)view.getParent()).removeView(view);
             group.addView(view, before == 0 ? group.getChildCount() : group.indexOfChild(nodes.get(before)));
             a.access.placed(view);
@@ -198,9 +183,9 @@ final class UiTree {
             props.forget(id); a.access.forget(id, view); a.input.forget(id); a.style.forget(id);
             nodes.remove(id); generations.remove(id);
             modalIds.remove(id); a.nativeViews.remove(id); a.nativeTypes.remove(id);
-            scrollViewports.remove(id);
+            a.scrolls.forget(id);
         } else if (op == 7 || op == 8) {
-            if (view instanceof ScrollView) { if (op == 7) scrollViewports.put(id, -1); else scrollViewports.remove(id); }
+            if (UiScrolls.is(view)) a.scrolls.listen(id, op == 7);
             else a.access.listen(view, op == 7);
         }
     }
@@ -226,27 +211,5 @@ final class UiTree {
         if (activity.style.place(id, view, l, t, w, h)) return;
         view.layout(l, t, l + w, t + h);
     }
-    private void reportScroll(int id, ScrollView view) {
-        // What is inside moved in the window: listened nodes report their new positions.
-        if (activity.active) activity.nativeScrolled();
-        if (!live(id, view) || !scrollViewports.containsKey(id)) return;
-        float d = activity.density();
-        int viewport = Math.round(view.getHeight() / d);
-        scrollViewports.put(id, viewport);
-        activity.nativeScroll(id, activity.generations.get(id), Math.round(view.getScrollY() / d), viewport);
-    }
-    void content(int id, float width, float height) {
-        float d = activity.density();
-        ScrollView scroll = (ScrollView)activity.nodes.get(id);
-        UiYogaGroup content = (UiYogaGroup)scroll.getChildAt(0);
-        content.contentWidth = Math.round(width * d);
-        content.contentHeight = Math.max(1, Math.round(height * d));
-        content.measure(View.MeasureSpec.makeMeasureSpec(content.contentWidth, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(content.contentHeight, View.MeasureSpec.EXACTLY));
-        content.layout(0, 0, content.contentWidth, content.contentHeight);
-        // A virtual list hears its viewport once laid out, and again when it changes size.
-        activity.props.layoutRefresh(id, scroll);
-        Integer reported = scrollViewports.get(id);
-        if (reported != null && reported != Math.round(scroll.getHeight() / d)) reportScroll(id, scroll);
-    }
+    void content(int id, float width, float height) { activity.scrolls.content(id, width, height); }
 }

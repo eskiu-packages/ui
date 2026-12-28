@@ -41,7 +41,7 @@ public final class UiActivity extends Activity {
     native void nativeSystem(int dark, int screenReader, int reduceMotion, int fontScale, String locale, int rtl);
     native String nativeConformanceLog();
     native void nativeToggle(int id, int generation, int on);
-    native void nativeScroll(int id, int generation, int offset, int viewport);
+    native void nativeScroll(int id, int generation, int offset, int viewport, int content);
     native void nativeAlert(int request, int choice);
     native void nativeRefresh(int id, int generation);
     native int nativeBack();
@@ -103,6 +103,7 @@ public final class UiActivity extends Activity {
     final UiPads pads = new UiPads(this);
     final UiInput input = new UiInput(this);
     final UiTree tree = new UiTree(this);
+    final UiScrolls scrolls = new UiScrolls(this);
     private float fontScale = 1f;
     private int nightMode;
     final UiStyle style = new UiStyle(this);
@@ -399,7 +400,7 @@ public final class UiActivity extends Activity {
         }
         root.removeAllViews();
         nodes.clear(); generations.clear(); props.clear(); access.clear(); input.clear(); style.clear(); pads.clear();
-        nativeViews.clear(); nativeTypes.clear(); tree.scrollViewports.clear(); tree.modalIds.clear();
+        nativeViews.clear(); nativeTypes.clear(); scrolls.clear(); tree.modalIds.clear();
         if (nativeReload(path) == 0) return;
         active = true;
         nativeDataDir(getFilesDir().getPath());
