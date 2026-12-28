@@ -1,0 +1,21 @@
+# A sideways scroll read from right to left: it starts at its right edge, offsets count from
+# there, and moves go the other way.
+tap sideways
+expect where text "at 0 of 1200"
+expect card0 frame 190 10 100 60 in cards
+expect card1 frame 70 10 100 60 in cards
+expect card5 hidden
+scroll cards 480
+expect where text "at 480 of 1200"
+expect card0 hidden
+expect card4 frame 190 10 100 60 in cards
+tap end
+expect where text "at 900 of 1200"
+expect card9 frame 10 10 100 60 in cards
+tap start
+expect card0 frame 190 10 100 60 in cards
+tap third
+clock +1000
+expect paged text "page 2"
+expect page2 visible
+expect page0 hidden

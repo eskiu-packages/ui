@@ -48,7 +48,8 @@ running, with no browser or simulator window. Its output goes to
 the browser's, so a right-to-left layout can be driven and tested: the page's address carries
 it (`#ui-agent:390x844:ar`), the app reads it from `ui_locale()` and the page is laid out right
 to left. A browser running with another language is started again with this one. `ui test web
---locale ar` runs tests that way; the other hosts take the system's language.
+--locale ar` runs tests that way. macOS, Linux and Windows take it too, when the app starts; iOS and
+Android follow the system's language.
 
 `ui agent HOST --stop` stops what it started: the browser, `ui serve HOST` and the app.
 The browser runs with `--hide-scrollbars`, so a scroll's content is as wide on every system;

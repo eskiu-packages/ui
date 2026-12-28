@@ -217,6 +217,10 @@ static void reportSystem() {
     ui_report_accessibility(reader ? 1 : 0, animations ? 0 : 1, (int)std::lround(textScale * 100));
     wchar_t locale[LOCALE_NAME_MAX_LENGTH] = L"en-US";
     GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH);
+#ifdef UI_TEST
+    // ui test --locale.
+    if (const char *given = getenv("UI_LOCALE"); given && *given) lstrcpynW(locale, wide(given).c_str(), LOCALE_NAME_MAX_LENGTH);
+#endif
     DWORD reading = 0;
     GetLocaleInfoEx(locale, LOCALE_IREADINGLAYOUT | LOCALE_RETURN_NUMBER, (LPWSTR)&reading, sizeof reading / sizeof(wchar_t));
     ui_report_locale(narrow(locale).c_str(), reading == 1 ? 1 : 0);

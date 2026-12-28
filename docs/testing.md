@@ -129,8 +129,9 @@ A screenshot that differs leaves the new one and a diff (the differing pixels re
 browser's version): record the references on the machine that checks them, as CI uploads
 them.
 
-`--locale TAG` (or `UI_LOCALE`) runs the tests on the web with that language instead of the
-browser's, to test right to left: `ui test web --locale ar tests/rtl`.
+`--locale TAG` (or `UI_LOCALE`) runs the tests with that language instead of the browser's
+or, on macOS, Linux and Windows, the system's, to test right to left:
+`ui test web --locale ar tests/rtl`.
 
 `ui new` makes `tests/ui/app.uitest`. In this repository `tests/conformance`,
 `examples/counter`, `tests/bench` and `tests/checks` have UI tests. `tests/checks` holds a

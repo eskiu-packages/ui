@@ -322,7 +322,7 @@ void agent_command(Project* p, int argc, string* argv) {
     for (int i = 3; i < argc; i++) {
         if (strcmp(argv[i], "--real-clock") == 0) { real_clock = true; }
         else if (strcmp(argv[i], "--stop") == 0) { stop = true; }
-        else if (strcmp(argv[i], "--locale") == 0 && i + 1 < argc) { agent_locale = argv[++i]; }
+        else if (strcmp(argv[i], "--locale") == 0 && i + 1 < argc) { agent_locale = argv[++i]; env_set("UI_LOCALE", agent_locale); }
         else { args.push(argv[i]); }
     }
     if (stop) { agent_stop(p); return; }

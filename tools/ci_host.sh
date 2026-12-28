@@ -33,6 +33,8 @@ case "$HOST" in macos|linux|windows)
     echo "conformance run: $(( $(date +%s) - started )) s"
     # Elements over a native view: it shows wherever they leave it clear.
     [ "$HOST" = linux ] || python3 tests/desktop/glass.py "$HOST"
+    # Right to left, with a forced language.
+    (cd tests/checks && ../../build/ui test "$HOST" --locale ar tests/rtl)
     # Asset updates on the native host: a bundle downloaded, used at the next start, a bad one
     # refused.
     started=$(date +%s)

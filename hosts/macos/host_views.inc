@@ -339,9 +339,10 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         node.view.autoresizesSubviews = NO;
         if (kind == 12) node.view.layer.backgroundColor = modalDim().CGColor;
         [viewNodes setObject:node forKey:node.view];
-        if (ui_layout_rtl()) { applyDirection(node); applyLabel(node); }
         YGNodeSetContext(node.yoga, (__bridge void *)node);
         if ((kind >= 3 && kind <= 5) || kind == 7 || kind == 9 || kind == 10 || kind == 15) YGNodeSetMeasureFunc(node.yoga, measure);
+        // After the measure function: Yoga aborts when a node without one is marked dirty.
+        if (ui_layout_rtl()) { applyDirection(node); applyLabel(node); }
         nodes[@(id)] = node;
         return;
     }

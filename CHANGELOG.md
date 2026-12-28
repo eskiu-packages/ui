@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A `test_id` is kept in release builds too: `ui_focus` and `FocusOptions` name elements by it.
 - `ui_dispatch_scroll` takes the content's length too, and a host moves scrolls (props 98 to 100 and
   command 15, [protocol](docs/protocol.md)).
+- `ui test` and `ui agent` take `--locale` on macOS, Linux and Windows too.
 - A host defines `ui_host_frame_of` ([hosts](docs/hosts.md#writing-a-host)).
 - `ui test`: after `clock real`, an `expect` that does not hold is asked again for up to 2 seconds.
 - A driver's `tap` counts as a touch for `use_input_kind`.
@@ -36,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   driver port, so one answered for the other.
 - `layout` and `expect ID hidden` said that rows a scroll cuts off show, on macOS 27 and Android;
   on Linux they were behind a scroll made just before.
+- On macOS an app closed at its first text when the system's language is written right to left.
 - On Linux the first `layout` after the start could say that nothing shows.
 
 ## [0.9.0] - 2026-12-25

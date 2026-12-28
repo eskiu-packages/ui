@@ -174,6 +174,10 @@ static void reportSystem(void) {
     NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
     ui_report_accessibility(workspace.voiceOverEnabled ? 1 : 0, workspace.accessibilityDisplayShouldReduceMotion ? 1 : 0, 100);
     NSString *language = NSLocale.preferredLanguages.firstObject ?: @"en";
+#ifdef UI_TEST
+    // ui test --locale.
+    if (const char *given = getenv("UI_LOCALE"); given && *given) language = @(given);
+#endif
     bool rtl = [NSLocale characterDirectionForLanguage:language] == NSLocaleLanguageDirectionRightToLeft;
     ui_report_locale(language.UTF8String, rtl ? 1 : 0);
     // Right to left: Yoga mirrors rows, start and end; the views their controls and text.

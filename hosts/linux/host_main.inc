@@ -64,6 +64,14 @@ static void reportSystem(void) {
     tag = tag.substr(0, tag.find_first_of(".@"));
     if (tag == "C" || tag == "POSIX" || tag.empty()) tag = "en";
     std::replace(tag.begin(), tag.end(), '_', '-');
+#ifdef UI_TEST
+    // ui test --locale.
+    if (const char *given = getenv("UI_LOCALE"); given && *given) {
+        tag = given;
+        const std::string from = "|ar|fa|he|ur|ps|yi|dv|ku|sd|ug|", name = tag.substr(0, tag.find('-'));
+        gtk_widget_set_default_direction(from.find("|" + name + "|") != std::string::npos ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR);
+    }
+#endif
     bool rtl = gtk_widget_get_default_direction() == GTK_TEXT_DIR_RTL;
     ui_report_locale(tag.c_str(), rtl ? 1 : 0);
     // Right to left: Yoga mirrors rows, start and end (GTK's widgets follow the default
