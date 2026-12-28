@@ -57,6 +57,9 @@ Column(Style{padding: 16, gap: 12, background: rgb(255, 255, 255), radius: 16}) 
 | `disabled` | false | Turns the element and what is in it off: shown and announced as unavailable, and its handlers are not called. |
 | `line_height` | 0 | The distance between a text's lines, in points; 0 is the font's own. |
 | `italic` | false | Slants the text. |
+| `underline`, `strikethrough` | false | A line under or through a Text. |
+| `letter_spacing` | 0 | Points added between a Text's letters (0.5); negative brings them closer. |
+| `selectable` | false | The user selects a Text and copies it. A browser lets them select any. |
 | `z_index` | 0 | Stacks the element over its siblings with a lower value; 0 keeps the order of the children. |
 | `clip` | false | Hides what of the content falls outside the element's box, its radius included. |
 | `layout_ms` | 0 | When the layout moves or resizes the element, it slides and grows there over this many milliseconds with `easing`, instead of jumping (skipped when the system asks for reduced motion). |

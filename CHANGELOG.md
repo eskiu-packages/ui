@@ -21,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Lists whose rows have their content's height: `FlatList` and `SectionList` with a height of 0, and
   `FlatListWith` and `ListOptions` with an estimate, `columns` and a `gap`.
 - `ui_on_end_reached` to load more, and `ui_scroll_to_item`.
+- `RichText`, `Span`, `SpanWith`, `Link` and `ui_on_link`: a text of several styles with links.
+- `Style.underline`, `strikethrough`, `letter_spacing` and `selectable` for a Text.
+- `ui agent` and `ui test`: `link` presses a link of a RichText.
 - `ui agent` and `ui test`: `pad` (a simulated gamepad), `focus` and `expect ID focused`.
 
 ### Changed
@@ -35,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A `.uitest` file takes `submit`, `drag`, `long_press` and `hover`, as `ui agent` does.
+- `ui` builds a host again when a file the hosts share changes (`hosts/*.h`, `hosts/*.inc`).
 - On Linux, announcing a text could crash the app when GTK's accessibility backend is not AT-SPI.
 - Two hosts of one project on the same machine (`ui agent macos` and `ui agent linux`) had the same
   driver port, so one answered for the other.

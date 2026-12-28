@@ -53,6 +53,8 @@ ButtonWith(Style{}, "First") { ui_scroll_to("cards", 0); }
 | Element | What it is |
 |---|---|
 | `Text(string)`, `TextWith(Style, string)` | Text. It is copied, so `textf("%d left", n)` formats one for the frame with nothing to free (Eskiu 0.16.1's `-Wformat` checks it). |
+| `RichText(Style, fn()->void spans)` | A text of several styles, laid out as one. Its block calls `Span(string)`, `SpanWith(SpanStyle, string)` and `Link(string text, string link)` in order. See [Rich text](#rich-text). |
+| `ui_on_link(fn(string)->void)` | For the `RichText` right after it: gets the link the user pressed. Without it the platform opens the link. |
 | `Button(string, on_press)`, `ButtonWith(Style, string, on_press)` | A button with a title. |
 | `Button_owned(string, on_press, cleanup)` | A button whose `cleanup` runs when the handler is replaced or unmounted. |
 
@@ -78,6 +80,25 @@ view returns to it.
 | `Image(Style, string source)` | An image from an `http(s)` URL, a file in `assets/` (by name) or a file by its absolute path (a photo the app saved; a `blob:` or `data:` URL on the web). Give it a width and height; `label` is its text alternative. One that cannot be loaded shows nothing but its background. |
 | `ui_on_image(fn(bool)->void)` | For the `Image` right after it: true when it loaded, false when it could not be (a bad URL, no network, not an image), so the app can show something else. |
 | `ActivityIndicator(Style, bool animating)` | The platform's busy indicator. |
+
+### Rich text
+
+```c
+ui_on_link(void(string link) { router.push(link); });
+RichText(Style{font_size: 16, selectable: true}) {
+    Span("By signing up you accept the ");
+    Link("terms", "/terms");
+    SpanWith(SpanStyle{font_weight: 700, color: 0xC03030FF}, " today");
+}
+```
+
+- `SpanStyle` has `color`, `background`, `font_size`, `font_weight`, `italic`, `underline`,
+  `strikethrough`, `letter_spacing`, `font` and `link`. What a run leaves out is the text's.
+- `Link` is an underlined run in `ui_accent_color`, or the platform's color of a link. For another
+  look, use `SpanWith` with a `link`.
+- Pressing a link does not press the `Pressable` the text is in; pressing the rest of the text does.
+- A screen reader gets the links on every host but Windows, which reads the text alone.
+- On Android a `selectable` text with `max_lines` is cut without an ellipsis.
 
 ### Lists
 

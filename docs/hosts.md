@@ -501,6 +501,10 @@ stops); `hosts/apple_scroll.inc`, `hosts/desktop_scroll.inc`, `hosts/android/UiS
 share (each has its `host_pads.inc`), `hosts/android/UiPads.java` Android's and
 `hosts/web/input.mjs` the web's.
 
+`hosts/spans.h` reads a RichText's runs. They are drawn by `hosts/apple_richtext.inc`,
+`hosts/ios/host_richtext.inc`, `hosts/android/UiRichText.java`, `hosts/windows/host_rich.inc`,
+`hosts/web/richtext.mjs` and, on Linux, `hosts/linux/host_text.inc`.
+
 ## Writing a host
 
 A host needs to:

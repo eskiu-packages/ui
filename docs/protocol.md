@@ -19,7 +19,7 @@ node id (`u32`):
 | 6 | remove | nothing |
 | 7 | listen | nothing: the node now has a handler |
 | 8 | unlisten | nothing |
-| 9 | string prop | prop `u8` (1 label, 2 placeholder, 3 image source, 4 native view type, 5 font file, 6 grid columns, 7 grid rows: a track list such as `80 1fr auto`), length `u32`, the bytes, a NUL |
+| 9 | string prop | prop `u8` (1 label, 2 placeholder, 3 image source, 4 native view type, 5 font file, 6 grid columns, 7 grid rows: a track list such as `80 1fr auto`, 8 accessibility value, 9 accessibility hint, 10 a RichText's runs), length `u32`, the bytes, a NUL |
 | 10 | command | the id is a request id, not a node: command `u8` (1 alert: title, message, then the buttons; 2 open a URL; 3 the web's history: `push` route, `replace` route, `back`, `reset` routes...; 4 hide the keyboard; 5 share: text, URL; 6 copy: text; 7 paste, answered by `ui_dispatch_answer`; 8 haptic: its kind; 9 announce: text; 10 fetch: URL, method, headers, body, timeout, whether there is a body, answered by `ui_dispatch_fetch`; 11 splash: `1` hold it, `0` hide it; 12 asset updates, the web only ([updates](updates.md)): `fetch` URL, hash, path, answered by `ui_dispatch_answer` with `""` or why not; `ready` version, then `PATH HASH` per file; `apply`; 13 the words of `ui_set_words`; 14 scroll to show an element: its node id, the margin in points, done once the commit is laid out; 15 move a scroll: its node id, the offset in points from its start (past the end: the end), `1` animated or `0`, done then too), count `u8`, then that many strings, each a length `u32`, the bytes and a NUL |
 | 11 | named prop | a native view's prop: the name (length `u32`, bytes, NUL), then the value (the same) |
 
@@ -83,6 +83,9 @@ it into `Mutation` records for tests and tools.
 | | | 94 to 97 | the focus ring on the element: width (0: none), color (RGBA), gap from the element, inner radius (points; 0: square). The width comes last, once the others are in |
 | | | 98 | sideways (1): a scroll that goes left to right; sent right after its creation, before its children |
 | | | 99, 100 | where a scroll stops (multiples of these points; -1: of its own length; 0: anywhere), no scroll bar (1) |
+| | | 101 | the lines on a text (1 under it, 2 through it) |
+| | | 102 | letter spacing (thousandths of a point) |
+| | | 103 | what the user does with a text (1 selects it, 2 presses links in it); sent right after its creation |
 | | | 49 | long press listener (1: report a long press) |
 | | | 50 | gradient end color (RGBA, 0: none), from the background color |
 | | | 51 | gradient angle (degrees, as CSS; 180 top to bottom) |
@@ -123,6 +126,7 @@ The host calls the bridge, on the UI thread:
 | `ui_dispatch(id, gen)` | a press (button, pressable; on a modal: a request to close) |
 | `ui_dispatch_text(id, gen, text)` | an input's text changed (read during the call) |
 | `ui_dispatch_image(id, gen, loaded)` | an Image with a load listener (prop 84) loaded (1) or could not be loaded (0) |
+| `ui_dispatch_link(id, gen, link)` | the user pressed a link of a RichText (its runs, below) |
 | `ui_dispatch_submit(id, gen, text)` | the user pressed return in an input with a submit listener (prop 72); its text, read during the call |
 | `ui_dispatch_focus(id, gen, focused)` | an input gained (1) or lost (0) focus |
 | `ui_dispatch_toggle(id, gen, on)` | a switch was toggled |
@@ -151,6 +155,15 @@ The host calls the bridge, on the UI thread:
 | `ui_dispatch_input_kind(kind)` | what the person used: 0 touch, 1 a mouse that really moved or clicked, 2 a key (not one typed in a field) |
 | `ui_dispatch_key(button)` | a key that stands for a PadButton (the arrows, Return as PadSouth, Escape as PadEast); 1 when the focus navigation took it, and the host then does nothing else with it. -1 asks whether the navigation is on |
 | `ui_tick()` | render the frame the host scheduled |
+
+### A RichText's runs
+
+String prop 10, sent after the text, which holds the same words. Each run is its look, its font
+file, its link and its words, separated by the byte 1F and ended by 1E. The look is
+`flags,color,background,size,weight,spacing`: flags 1 italic, 2 underline, 4 strikethrough; colors
+RGBA as in the other props; spacing in thousandths of a point. What is 0 or empty is the text's. An
+empty prop is a plain text again. `hosts/spans.h` reads them for the native hosts,
+`hosts/web/richtext.mjs` for the web.
 
 After a call that leaves work, the bridge calls the host's `ui_host_schedule()`, and the host
 calls `ui_tick()` on its next frame (`requestAnimationFrame`, a `CADisplayLink`, the

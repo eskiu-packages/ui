@@ -109,6 +109,7 @@ does not build, its errors come first as [JSON diagnostics](#diagnostics-as-json
 | `drag ID DX DY [MS]` | a drag on the nearest element with `ui_on_pan` at or around ID: began, five moves to (DX, DY) points and the end, with the speed of covering it in MS (300) |
 | `long_press ID` | a long press on the nearest element with `ui_on_long_press` at or around ID |
 | `hover ID in` / `hover ID out` | a pointer entering or leaving the nearest element with `ui_on_hover` at or around ID |
+| `link ID LINK` | a press on a link of the RichText ID, by what it opens or by its text |
 | `submit ID` | return in a TextInput: its `ui_on_submit` gets the field's text; fails when the field has no listener or is disabled |
 | `type ID TEXT` | the field's text becomes TEXT, as the platform's edit (it replaces what was there) |
 | `scroll ID DY` | the scroll at or around ID moves by DY points from where it is, away from its start: down, or sideways in a horizontal one (negative: back); the answer is the offset it ended at, so `scroll list 0` does nothing |
