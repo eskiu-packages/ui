@@ -83,9 +83,27 @@ view returns to it.
 
 | Element | What it is |
 |---|---|
-| `FlatList(Style, int count, int item_height, fn(int)->void render)` | A virtual list: only the rows near the viewport are mounted, five more on each side, so a million rows cost what a screenful does. Rows have a fixed height. `render(i)` emits row `i`, in a cell keyed by `i`. |
-| `SectionList(Style, *List<int> sizes, int header_height, int item_height, fn(int, int)->void render)` | The same with sections: `sizes` holds each section's row count (the app keeps it alive); `render(s, -1)` emits a header, `render(s, i)` a row. |
+| `FlatList(Style, int count, int item_height, fn(int)->void render)` | A virtual list: only the rows near the viewport are mounted, five more on each side, so a million rows cost what a screenful does. Rows are `item_height` points tall, or as tall as their content with 0. `render(i)` emits row `i`, in a cell keyed by `i`. |
+| `FlatListWith(Style, ListOptions, int count, fn(int)->void render)` | A `FlatList` with options: `item_height` (0: the content's), `estimated_height`, `columns` (items side by side, equally wide) and `gap` (between items, both ways). |
+| `SectionList(Style, *List<int> sizes, int header_height, int item_height, fn(int, int)->void render)` | The same with sections: `sizes` holds each section's row count (the app keeps it alive); `render(s, -1)` emits a header, `render(s, i)` a row. A height of 0 is the content's. |
+| `ui_on_end_reached(fn()->void, int before)` | For the list or scroll right after it: runs when it gets near its end, to load more. `before` is how near, in points (by default the length it shows). Once for each number of items, and again after going away from the end and back. |
 | `RefreshControl(bool refreshing, on_refresh)` | Pull to refresh for the `Scroll` or list right after it; the platform's indicator shows while `refreshing`. Anything else after it stops the program. |
+
+Give `item_height` when every row has the same one: it costs the least. With 0 each row is laid out
+when it mounts, and the ones not seen yet count as `estimated_height` (48 points by default), so an
+estimate near the truth keeps the scroll bar steady. The rows that show do not move when others turn
+out taller or shorter.
+
+```c
+ui_on_end_reached(void() { feed.load_more(); });
+FlatListWith(Style{test_id: "feed", grow: 1}, ListOptions{estimated_height: 120, gap: 8}, feed.posts.size(),
+    void(int i) { PostCard(feed.posts.get(i)); });
+```
+
+- `ui_on_end_reached` can run while a load is under way: keep a flag in the model.
+- `ui_scroll_to_item(test_id, item, animated)` puts an item at the top; in a `SectionList` headers count
+  as items. `ui_scroll_to_end` reaches the last row also when its height was not known.
+- A row's state is its index's: a list that inserts at the top keeps its state in the model.
 
 ### Overlays
 

@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `hide_indicator`, on every host and in right to left languages.
 - `ui_on_scroll`: where a scroll or a list is (`ScrollPosition`: offset, viewport and content).
 - `ui_scroll_to` and `ui_scroll_to_end`: move a scroll or a list by its `test_id`.
+- Lists whose rows have their content's height: `FlatList` and `SectionList` with a height of 0, and
+  `FlatListWith` and `ListOptions` with an estimate, `columns` and a `gap`.
+- `ui_on_end_reached` to load more, and `ui_scroll_to_item`.
 - `ui agent` and `ui test`: `pad` (a simulated gamepad), `focus` and `expect ID focused`.
 
 ### Changed

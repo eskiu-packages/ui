@@ -1774,7 +1774,11 @@ struct Ui {
     ScrollOptions next_scroll;
     fn(ScrollPosition)->void next_on_scroll;
     bool has_next_on_scroll;
+    fn()->void next_on_end;
+    bool has_next_on_end;
+    int next_end_before;
     List<_ScrollMove> scroll_moves;
+    bool relist;
     List<fn()->void> next_owned;
     *_RefreshExtra next_refresh;
     _RefreshExtra refresh_slot;
@@ -2213,8 +2217,9 @@ struct Node {
     bool virtual;
     bool refreshable;   // a scroll that has had a RefreshControl since it was made (kind 6)
     int row_count;
-    int row_height;
+    int row_height;   // 0: the content's
     int header_height;
+    *_ListState list;
     *List<int> section_sizes;
     fn(int)->void on_item;
     fn(int, int)->void on_cell;
@@ -2245,6 +2250,10 @@ struct Node {
     bool has_on_image;
     fn(ScrollPosition)->void on_scroll;
     bool has_on_scroll;
+    fn()->void on_end;
+    bool has_on_end;
+    int end_before;
+    int end_at;
     string value;
     string hint;
     fn(int)->void on_value;
@@ -3156,15 +3165,39 @@ A container that reacts to a press anywhere in it (the children are its content)
 Virtual lists and pull to refresh.
 Part of `<ui>` (src/ui.esk imports every part; they are not imported alone).
 
-### kOverscan
+### kOverscan, kEstimated
 
 ```eskiu
 const int kOverscan = 5;
+const int kEstimated = 48;
 ```
 
 Virtual lists. The rows near the viewport are mounted, `kOverscan` rows each side, and
-spacers stand for the rest, so a list of any length costs the same to render. Rows have
-a fixed height (React Native's getItemLayout); the list scrolls like a Scroll.
+spacers stand for the rest, so a list of any length costs the same to render. A row's
+height is given (React Native's getItemLayout) or its content's: then the host tells it once
+laid out, and until then it counts as `estimated_height`. The list scrolls like a Scroll.
+
+### ListOptions
+
+```eskiu
+struct ListOptions { int item_height; int estimated_height; int columns; int gap; }
+```
+
+How a FlatListWith shows its items:
+- item_height: every item's height in points; 0: each its content's.
+- estimated_height: about how tall an item is, for the ones not laid out yet (0: 48). The
+  closer, the steadier the scroll bar.
+- columns: how many items side by side, equally wide (0 or 1: one).
+- gap: points between items, both ways.
+
+### ui_settle_lists
+
+```eskiu
+void ui_settle_lists()
+```
+
+The rest of a frame: the hosts lay a commit out before it shows, so the rows that were not
+as estimated are put right in the same one. For a host's tick, after ui_frame.
 
 ### ui_list_rows
 
@@ -3172,7 +3205,7 @@ a fixed height (React Native's getItemLayout); the list scrolls like a Scroll.
 void ui_list_rows(*Node list)
 ```
 
-The rows from `start` to `end` (exclusive) of a FlatList, each in a keyed cell.
+The rows of a FlatList near the viewport, each in a keyed cell.
 
 ### ui_section_rows
 
@@ -3189,7 +3222,16 @@ its items. Cells are keyed by section and item.
 void FlatList(Style style, int count, int item_height, escaping fn(int)->void render)
 ```
 
-`count` rows of `item_height` points; render(i) emits row i's content.
+`count` rows of `item_height` points (0: each its content's height); render(i) emits row
+i's content.
+
+### FlatListWith
+
+```eskiu
+void FlatListWith(Style style, ListOptions options, int count, escaping fn(int)->void render)
+```
+
+A FlatList with options: columns, a gap between items, an estimate of their height.
 
 ### SectionList
 
@@ -3198,7 +3240,8 @@ void SectionList(Style style, *List<int> sizes, int header_height, int item_heig
 ```
 
 Sections from `sizes` (the app keeps it alive), each a header of `header_height` and its
-rows of `item_height`; render(section, -1) emits a header, render(section, i) row i.
+rows of `item_height` (0: their content's height); render(section, -1) emits a header,
+render(section, i) row i.
 
 ### RefreshControl
 
@@ -3721,6 +3764,16 @@ For the scroll or list right after it: `handler` gets where it is each time it m
 when its size or its content's changes. It runs many times a second: compare before
 writing a signal.
 
+### ui_on_end_reached
+
+```eskiu
+void ui_on_end_reached(escaping fn()->void handler, int before = -1)
+```
+
+For the scroll or list right after it: `handler` runs when it gets near its end (`before`
+points from it; -1: the length it shows), to load more. Once for a content's length (a
+list's number of items), and again when it comes back after going away from the end.
+
 ### ui_scroll_to
 
 ```eskiu
@@ -3730,6 +3783,14 @@ void ui_scroll_to(string test_id, int offset, bool animated = true)
 Moves the scroll or list with `test_id` to `offset` points from its start (past the end: to
 the end), once the next frame has rendered. Nothing when there is none.
 
+### kScrollEnd
+
+```eskiu
+const int kScrollEnd = 1000000000;
+```
+
+Past the end of any scroll (internal).
+
 ### ui_scroll_to_end
 
 ```eskiu
@@ -3737,6 +3798,15 @@ void ui_scroll_to_end(string test_id, bool animated = true)
 ```
 
 ui_scroll_to for the end of the scroll: a chat's last message.
+
+### ui_scroll_to_item
+
+```eskiu
+void ui_scroll_to_item(string test_id, int item, bool animated = true)
+```
+
+Moves the list with `test_id` so that `item` is at its top (React Native's scrollToIndex). In a
+SectionList headers count as items too.
 
 
 ## `<ui/elements/system>`
