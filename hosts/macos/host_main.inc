@@ -51,39 +51,9 @@ static void ui_host_command(int request, int command, int count, const char **st
         NSAccessibilityPostNotificationWithUserInfo(mainWindow, NSAccessibilityAnnouncementRequestedNotification, @{
             NSAccessibilityAnnouncementKey: @(strings[0]), NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
     } else if (command == 10 && count >= 6) {
-        NSURL *url = [NSURL URLWithString:@(strings[0])];
-        if (!url) { ui_dispatch_fetch(request, 0, "invalid URL", ""); return; }
-        NSMutableURLRequest *call = [NSMutableURLRequest requestWithURL:url];
-        call.HTTPMethod = @(strings[1]);
-        for (NSString *line in [@(strings[2]) componentsSeparatedByString:@"\n"]) {
-            NSRange colon = [line rangeOfString:@":"];
-            if (colon.location == NSNotFound) continue;
-            NSString *name = [[line substringToIndex:colon.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-            NSString *value = [[line substringFromIndex:colon.location + 1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-            [call setValue:value forHTTPHeaderField:name];
-        }
-        if (strings[5][0] == '1') call.HTTPBody = [@(strings[3]) dataUsingEncoding:NSUTF8StringEncoding];
-        int timeout = atoi(strings[4]);
-        if (timeout > 0) call.timeoutInterval = timeout / 1000.0;
-        NSString *saveTo = count >= 7 && strings[6][0] ? @(strings[6]) : nil;
-        [[NSURLSession.sharedSession dataTaskWithRequest:call completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            int status = error ? 0 : (int)((NSHTTPURLResponse *)response).statusCode;
-            NSError *writing = nil;
-            if (saveTo && status >= 200 && status < 300) {
-                [data ?: [NSData data] writeToFile:saveTo options:NSDataWritingAtomic error:&writing];
-                if (writing) status = 0;
-            }
-            NSString *body = error ? error.localizedDescription : writing ? writing.localizedDescription
-                           : saveTo && status >= 200 && status < 300 ? @""
-                           : ([[NSString alloc] initWithData:data ?: [NSData data] encoding:NSUTF8StringEncoding] ?: @"");
-            NSMutableString *headers = [NSMutableString new];
-            if (!error) {
-                [((NSHTTPURLResponse *)response).allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id name, id value, BOOL *stop) {
-                    [headers appendFormat:@"%@: %@\n", name, value];
-                }];
-            }
-            dispatch_async(dispatch_get_main_queue(), ^{ ui_dispatch_fetch(request, status, body.UTF8String, headers.UTF8String); });
-        }] resume];
+        startFetch(request, count, strings);
+    } else if (command == 16 && count >= 1) {
+        aboutFetch(request, strings[0]);
     }
 }
 

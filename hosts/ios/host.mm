@@ -447,6 +447,7 @@ static void applyBlur(UiHostNode *node, int radius) {
 }
 
 #include "../apple_scroll.inc"
+#include "../apple_fetch.inc"
 
 static void place(YGNodeRef yoga, UIView *parent) {
     UiHostNode *owner = (__bridge UiHostNode *)YGNodeGetContext(yoga);
