@@ -106,8 +106,7 @@ Release builds of the desktop hosts have no developer tools.
 ## What is not there yet
 
 - Uploading to Google Play from the command line (its API needs a service account).
-- Android builds for x86_64 devices: releases carry arm64 code, which every phone on Google
-  Play runs.
+- Android builds for x86_64 or 32-bit devices: releases carry arm64 code only.
 
 ## Between releases
 

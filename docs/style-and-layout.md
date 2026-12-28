@@ -216,7 +216,8 @@ Image(Style{width: 48, height: 48, translate_y: bob, translate_x: dx}, "egg.png"
 ```
 
 The transforms are drawn, not laid out: the element keeps its place and its siblings do not
-move. Layout changes (a size, a position from the flow) are not animated yet.
+move. To animate a change of layout (a size, a position from the flow), give the element
+`layout_ms`.
 
 ## Measuring
 
