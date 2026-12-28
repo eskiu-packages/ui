@@ -141,6 +141,7 @@ int main(int argc, string* argv) {
         if (!ios && strcmp(argv[2], "android") != 0) { usage(); }
         if (String_eq_cstr(&command, "object") == 1) {
             ui_object = true;
+            ui_debug = !ui_release;
             if (ios) { build_ios(&p); } else { build_android(&p); }
             return 0;
         }
@@ -157,6 +158,7 @@ int main(int argc, string* argv) {
     }
     bool run = String_eq_cstr(&command, "run") == 1;
     bool build = String_eq_cstr(&command, "build") == 1;
+    ui_debug = run;
     if (run || build) {
         Project p;
         p.find();

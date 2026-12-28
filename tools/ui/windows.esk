@@ -373,6 +373,7 @@ string build_windows(Project* p) {
     esk.add(eskiuc()); esk.add(p.entry()); esk.add("--target"); esk.add("x86_64-w64-windows-gnu");
     esk.add(ui_release ? "-O2" : app_opt());
     esk.add("-o"); esk.add(app);
+    debug_info(&esk);
     compile_app(&esk);
     esk.free();
     string made = windows_executable(p, out, dev, cxx, app, binary);

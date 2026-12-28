@@ -68,6 +68,7 @@ void webapp_compile(Project* p, string target, string object) {
     if (target != null) { esk.add("--target"); esk.add(target); }
     esk.add(ui_release ? "-O2" : app_opt());
     esk.add("-c"); esk.add("-o"); esk.add(object);
+    debug_info(&esk);
     compile_app(&esk);
     esk.free();
 }

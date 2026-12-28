@@ -348,6 +348,8 @@ string ios_object_step(Project* p, string out) {
     bool release = configuration != null && strcmp(configuration, "Release") == 0;
     Cmd esk;
     esk.add(eskiuc()); esk.add(p.entry()); esk.add("--target"); esk.add(target.data); esk.add(release ? "-O2" : "-O0");
+    ui_debug = !release;
+    debug_info(&esk);
     esk.add("-o"); esk.add(app);
     esk.must(null);
     esk.free();

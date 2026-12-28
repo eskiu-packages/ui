@@ -8,7 +8,7 @@
 
 // What the compiler can do: --diagnostics=json, and the call-site builtins src_file(),
 // src_line() and src_col() as parameter defaults (UI_SRCLOC builds).
-struct CompilerFeatures { bool probed; bool json; bool srcloc; }
+struct CompilerFeatures { bool probed; bool json; bool srcloc; bool debug; }
 
 CompilerFeatures compiler_features;
 
@@ -26,8 +26,8 @@ bool compiler_try(string flag, string mode, string file) {
 }
 
 // Probes the compiler once per binary (its path, size and modification time), the answer
-// cached in $ESKIU_HOME/cache/eskiuc-features.txt. UI_COMPILER_FEATURES (a list of `json`
-// and `srcloc`, or `none`) skips the probe.
+// cached in $ESKIU_HOME/cache/eskiuc-features.txt. UI_COMPILER_FEATURES (a list of `json`,
+// `srcloc` and `debug`, or `none`) skips the probe.
 void compiler_probe() {
     if (compiler_features.probed) { return; }
     compiler_features.probed = true;
@@ -35,6 +35,7 @@ void compiler_probe() {
     if (forced != null && forced[0] != 0) {
         compiler_features.json = strstr(forced, "json") != null;
         compiler_features.srcloc = strstr(forced, "srcloc") != null;
+        compiler_features.debug = strstr(forced, "debug") != null;
         return;
     }
     string path = tool_path(eskiuc());
@@ -57,6 +58,7 @@ void compiler_probe() {
             string flags = &lines.data[i].data[key.len];
             compiler_features.json = strstr(flags, "json") != null;
             compiler_features.srcloc = strstr(flags, "srcloc") != null;
+            compiler_features.debug = strstr(flags, "debug") != null;
             return;
         }
     }
@@ -71,12 +73,13 @@ void compiler_probe() {
     fs_write_text(srcloc, "int ui_probe(int line = src_line()) { return line; }\n");
     compiler_features.json = compiler_try("--diagnostics=json", "--test-lexer", empty);
     compiler_features.srcloc = compiler_try(null, "--test-typechecker", srcloc);
+    compiler_features.debug = compiler_try("-g", "--test-lexer", empty);
     fs_remove_all(probe_dir.data);
     String line;
     defer String_free(&line);
     // Never empty after the tab: a line read back is trimmed, and the key must still match.
-    String_appendf(&line, "%s%s%s\n", key.data, compiler_features.json ? "json " : "none ",
-        compiler_features.srcloc ? "srcloc" : "-");
+    String_appendf(&line, "%s%s%s%s\n", key.data, compiler_features.json ? "json " : "none ",
+        compiler_features.srcloc ? "srcloc" : "-", compiler_features.debug ? " debug" : "");
     // Lines for other compilers are kept; one per binary.
     String kept;
     defer String_free(&kept);
@@ -516,6 +519,16 @@ void diag_json_to_text(string json_lines, String* out) {
         }
         JsonValue_free(d);
     }
+}
+
+// `-g` for the app's code in a build made to work on it (`ui run`, `serve`, `agent`, `test` and an
+// IDE's Debug), when the compiler has it: breakpoints and backtraces in its .esk files. Never a
+// release, nor the web, whose module would carry it to the browser.
+void debug_info(Cmd* esk) {
+    string dev = env_get("UI_DEV");
+    if (ui_release || !(ui_debug || (dev != null && strcmp(dev, "1") == 0))) { return; }
+    compiler_probe();
+    if (compiler_features.debug) { esk.add("-g"); }
 }
 
 // The app's compile (`esk` is the compiler's command line): its diagnostics as they are, or

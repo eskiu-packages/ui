@@ -350,6 +350,7 @@ string build_linux(Project* p) {
     Cmd esk;
     esk.add(eskiuc()); esk.add(p.entry()); esk.add(ui_release ? "-O2" : app_opt());
     esk.add("-o"); esk.add(app);
+    debug_info(&esk);
     compile_app(&esk);
     esk.free();
     string exe = linux_executable(p, out, dev, app);
