@@ -125,10 +125,11 @@ static NSString *roleOf(UIView *view) {
     if ([view isKindOfClass:UIButton.class]) return @"button";
     if ([view isKindOfClass:UISwitch.class]) return @"switch";
     if ([view isKindOfClass:UISlider.class]) return @"slider";
-    if ([view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class]) return @"textfield";
+    if (isTextInput(view)) return @"textfield";
     if ([view isKindOfClass:UIControl.class]) return @"button";
     if ([view isKindOfClass:UIActivityIndicatorView.class]) return @"progressbar";
     if ([view isKindOfClass:UIImageView.class]) return @"image";
+    if ([view isKindOfClass:UiRichView.class]) return @"text";
     if ([view isKindOfClass:UIScrollView.class]) return @"scroll";
     if ([view isKindOfClass:UILabel.class]) return @"text";
     return @"group";

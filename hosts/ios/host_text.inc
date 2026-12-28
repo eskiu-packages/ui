@@ -41,31 +41,35 @@ static void applyLabel(UiHostNode *node);
 
 // The app's sizes follow the system text size (Dynamic Type) through UIFontMetrics; a button
 // no font prop reached keeps UIKit's font, scaled too.
-static void applyFont(UiHostNode *node) {
+static UIFont *labelFont(UiHostNode *node, NSString *file, int points, int weight, bool italic) {
     static UIFont *buttonFont;
     if (!buttonFont) buttonFont = [UIButton buttonWithType:UIButtonTypeSystem].titleLabel.font;
     bool button = node.kind == 4;
-    CGFloat size = node.fontSize > 0 ? node.fontSize : button ? buttonFont.pointSize : 18;
-    NSString *custom = node.fontFile ? fontName(node.fontFile) : nil;
+    CGFloat size = points > 0 ? points : button ? buttonFont.pointSize : 18;
+    NSString *custom = file ? fontName(file) : nil;
     UIFont *font = custom ? [UIFont fontWithName:custom size:size] : nil;
-    if (!font) font = button && node.fontSize <= 0 && node.fontWeight <= 0 ? buttonFont : [UIFont systemFontOfSize:size weight:weightOf(node.fontWeight)];
-    if (node.italic) {
+    if (!font) font = button && points <= 0 && weight <= 0 ? buttonFont : [UIFont systemFontOfSize:size weight:weightOf(weight)];
+    if (italic) {
         // A face without an italic (a custom font) stays upright.
         UIFontDescriptor *slanted = [font.fontDescriptor fontDescriptorWithSymbolicTraits:
                                      font.fontDescriptor.symbolicTraits | UIFontDescriptorTraitItalic];
         if (slanted) font = [UIFont fontWithDescriptor:slanted size:font.pointSize];
     }
-    font = [UIFontMetrics.defaultMetrics scaledFontForFont:font];
+    return [UIFontMetrics.defaultMetrics scaledFontForFont:font];
+}
+static bool richLabel(UiHostNode *node);
+static void applyFont(UiHostNode *node) {
+    UIFont *font = labelFont(node, node.fontFile, node.fontSize, node.fontWeight, node.italic);
     if ([node.view isKindOfClass:UILabel.class]) ((UILabel *)node.view).font = font;
     else if ([node.view isKindOfClass:UIButton.class]) ((UIButton *)node.view).titleLabel.font = font;
     else if ([node.view isKindOfClass:UITextField.class]) ((UITextField *)node.view).font = font;
-    else if ([node.view isKindOfClass:UITextView.class]) {
+    else if (node.kind == 5 && [node.view isKindOfClass:UITextView.class]) {
         ((UITextView *)node.view).font = font;
         for (UIView *child in node.view.subviews) if ([child isKindOfClass:UILabel.class]) ((UILabel *)child).font = font;
         [node.view setNeedsLayout];
     }
-    // A line height is in the attributed text, which holds the font.
-    if (node.lineHeight > 0) applyLabel(node);
+    // An attributed text holds the font.
+    if (node.kind == 3 && (richLabel(node) || [node.view isKindOfClass:UiRichView.class])) applyLabel(node);
     YGNodeMarkDirty(node.yoga);
 }
 
@@ -83,8 +87,9 @@ static void applyColor(UiHostNode *node, UIColor *color) {
     if ([node.view isKindOfClass:UILabel.class]) ((UILabel *)node.view).textColor = color ?: UIColor.labelColor;
     else if ([node.view isKindOfClass:UIButton.class]) [(UIButton *)node.view setTitleColor:color forState:UIControlStateNormal];
     else if ([node.view isKindOfClass:UITextField.class]) ((UITextField *)node.view).textColor = color ?: UIColor.labelColor;
+    else if ([node.view isKindOfClass:UiRichView.class]) ((UiRichView *)node.view).ink = color;
     else if ([node.view isKindOfClass:UITextView.class]) ((UITextView *)node.view).textColor = color ?: UIColor.labelColor;
-    if (node.lineHeight > 0) applyLabel(node);
+    if (node.kind == 3 && (richLabel(node) || [node.view isKindOfClass:UiRichView.class])) applyLabel(node);
 }
 
 @interface UiEvents (Input) <UITextViewDelegate>
@@ -112,7 +117,7 @@ static void applyColor(UiHostNode *node, UIColor *color) {
 @end
 
 static bool isTextInput(UIView *view) {
-    return [view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class];
+    return [view isKindOfClass:UITextField.class] || ([view isKindOfClass:UITextView.class] && ![view isKindOfClass:UiRichView.class]);
 }
 
 static NSString *inputText(UIView *view) {
@@ -175,6 +180,10 @@ static void applyInputPadding(UiHostNode *node) {
     if ([node.view isKindOfClass:UiLabel.class]) {
         ((UiLabel *)node.view).insets = UIEdgeInsetsMake(node.padTop ?: node.padding, left, node.padBottom ?: node.padding, right);
         [node.view setNeedsDisplay];
+        return;
+    }
+    if ([node.view isKindOfClass:UiRichView.class]) {
+        ((UITextView *)node.view).textContainerInset = UIEdgeInsetsMake(node.padTop ?: node.padding, left, node.padBottom ?: node.padding, right);
         return;
     }
     if ([node.view isKindOfClass:UITextField.class]) {

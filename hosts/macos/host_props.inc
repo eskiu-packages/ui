@@ -126,8 +126,29 @@ static void applyAccent(UiHostNode *node) {
 @end
 @interface UiLabel : NSTextField
 @end
+static NSString *linkUnder(NSTextField *label, NSPoint point);
+static void pressLink(UiHostNode *node, NSString *link);
 @implementation UiLabel
 + (Class)cellClass { return UiLabelCell.class; }
+// A press on a link of a RichText (host_props.inc) when it is let go on the same one; else what
+// a label does: selects its text, or leaves the press to what it is in.
+- (void)mouseDown:(NSEvent *)event {
+    NSString *link = linkUnder(self, [self convertPoint:event.locationInWindow fromView:nil]);
+    if (!link) { [super mouseDown:event]; return; }
+    NSEvent *up = [self.window nextEventMatchingMask:NSEventMaskLeftMouseUp];
+    if ([linkUnder(self, [self convertPoint:up.locationInWindow fromView:nil]) isEqualToString:link]) pressLink(nodeOf(self), link);
+}
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    for (NSTrackingArea *area in self.trackingAreas.copy) if (area.owner == self && area.userInfo[@"ui"]) [self removeTrackingArea:area];
+    UiHostNode *node = nodeOf(self);
+    if (node.touch & 2) [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
+        options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow owner:self userInfo:@{@"ui": @1}]];
+}
+- (void)mouseMoved:(NSEvent *)event {
+    if (linkUnder(self, [self convertPoint:event.locationInWindow fromView:nil])) [NSCursor.pointingHandCursor set];
+    else [(self.selectable ? NSCursor.IBeamCursor : NSCursor.arrowCursor) set];
+}
 @end
 static NSTextField *makeLabel(YGNodeRef yoga) {
     UiLabel *label = [UiLabel new];
@@ -177,6 +198,36 @@ static void directionChanged(void) {
     }
 }
 
+typedef NSFont UiFont;
+static NSFont *spanFont(UiHostNode *node, const UiSpan &span) {
+    NSString *file = span.font.empty() ? node.fontFile : [NSString stringWithUTF8String:span.font.c_str()];
+    return textFont(file, span.size ?: node.fontSize, span.weight ?: node.fontWeight, span.italic || node.italic);
+}
+static NSColor *textColorOf(UiHostNode *node) { return colorOf(node.textColor) ?: NSColor.labelColor; }
+static NSColor *linkColor(void) { return NSColor.linkColor; }
+#include "../apple_richtext.inc"
+
+// The link of a RichText under a point of its label, or nil: its lines laid out again as the
+// cell draws them.
+static NSString *linkUnder(NSTextField *label, NSPoint point) {
+    UiHostNode *node = nodeOf(label);
+    if (!(node.touch & 2)) return nil;
+    NSRect inside = [label.cell drawingRectForBounds:label.bounds];
+    NSTextStorage *text = [[NSTextStorage alloc] initWithAttributedString:label.attributedStringValue];
+    NSLayoutManager *lines = [NSLayoutManager new];
+    NSTextContainer *box = [[NSTextContainer alloc] initWithSize:NSMakeSize(inside.size.width, CGFLOAT_MAX)];
+    box.lineFragmentPadding = 2;
+    box.maximumNumberOfLines = node.maxLines;
+    [lines addTextContainer:box];
+    [text addLayoutManager:lines];
+    [lines ensureLayoutForTextContainer:box];
+    NSPoint at = NSMakePoint(point.x - inside.origin.x, (label.isFlipped ? point.y : label.bounds.size.height - point.y) - inside.origin.y);
+    if (!text.length || !NSPointInRect(at, [lines usedRectForTextContainer:box])) return nil;
+    NSUInteger glyph = [lines glyphIndexForPoint:at inTextContainer:box];
+    if (!NSPointInRect(at, [lines boundingRectForGlyphRange:NSMakeRange(glyph, 1) inTextContainer:box])) return nil;
+    return linkAt(node, [text attribute:kUiLink atIndex:[lines characterIndexForGlyphAtIndex:glyph] effectiveRange:nil]);
+}
+
 // A label's text with its alignment, its maximum lines (cut with an ellipsis) and its line
 // height (the text in the middle of each line, as CSS's line-height puts it).
 static void applyLabel(UiHostNode *node) {
@@ -186,7 +237,7 @@ static void applyLabel(UiHostNode *node) {
     label.alignment = alignmentOf(node.textAlign);
     label.maximumNumberOfLines = node.maxLines;
     label.cell.truncatesLastVisibleLine = node.maxLines > 0;
-    if (node.lineHeight <= 0) {
+    if (!richLabel(node)) {
         if (label.attributedStringValue.length && [label.attributedStringValue attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:nil])
             label.attributedStringValue = [[NSAttributedString alloc] initWithString:@""];
         if (![label.stringValue isEqualToString:text]) label.stringValue = text;
@@ -195,12 +246,18 @@ static void applyLabel(UiHostNode *node) {
         NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
         paragraph.alignment = label.alignment;
         paragraph.lineBreakMode = NSLineBreakByWordWrapping;
-        paragraph.minimumLineHeight = paragraph.maximumLineHeight = node.lineHeight;
-        CGFloat natural = font.ascender - font.descender;
-        label.attributedStringValue = [[NSAttributedString alloc] initWithString:text attributes:@{
-            NSFontAttributeName: font, NSForegroundColorAttributeName: colorOf(node.textColor) ?: NSColor.labelColor,
-            NSParagraphStyleAttributeName: paragraph, NSBaselineOffsetAttributeName: @((node.lineHeight - natural) / 4)}];
+        CGFloat offset = 0;
+        if (node.lineHeight > 0) {
+            paragraph.minimumLineHeight = paragraph.maximumLineHeight = node.lineHeight;
+            offset = (node.lineHeight - (font.ascender - font.descender)) / 4;
+        }
+        label.attributedStringValue = labelText(node, font, paragraph, offset);
     }
+    NSMutableArray *actions = [NSMutableArray new];
+    int id = node.nodeId;
+    for (NSArray<NSString *> *link in labelLinks(node))
+        [actions addObject:[[NSAccessibilityCustomAction alloc] initWithName:link[0] handler:^BOOL { pressLink(nodes[@(id)], link[1]); return YES; }]];
+    label.accessibilityCustomActions = actions.count ? actions : nil;
     YGNodeMarkDirty(node.yoga);
 }
 
@@ -285,6 +342,18 @@ static bool styleProp(UiHostNode *node, int code, int value) {
     case 84: node.imageListening = value != 0; return true;
     case 85: node.lineHeight = value; applyLabel(node); applyAreaLineHeight(node); return true;
     case 86: node.italic = value != 0; applyFont(node); return true;
+    case 101: node.textLines = value; applyLabel(node); return true;
+    case 102: node.letterSpacing = value; applyLabel(node); return true;
+    case 103: {
+        if (node.kind != 3) return true;
+        NSTextField *label = (NSTextField *)node.view;
+        node.touch = value;
+        label.selectable = (value & 1) != 0;
+        // The field editor keeps the runs' look while text is selected.
+        label.allowsEditingTextAttributes = label.selectable;
+        [label updateTrackingAreas];
+        return true;
+    }
     case 87: node.zIndex = value; stacking = stacking || value; restack(node.view.superview); return true;
     case 88: node.clip = value != 0; applyMasks(node); return true;
     case 89: node.presentation = value; return true;

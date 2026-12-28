@@ -3,8 +3,8 @@
 // animation, a modal's presentation and appearing), a switch's or slider's accent, and the
 // layout's direction. Part of host.mm, which #includes it (one translation unit).
 
-// A label's text with its alignment, lines and line height (props 81, 82 and 85). A line
-// height needs an attributed string; without one the label keeps plain text.
+// A text's alignment, lines and line height (props 81, 82 and 85), a Text's look with them
+// (host_richtext.inc).
 static void applyLabel(UiHostNode *node) {
     const NSTextAlignment aligns[] = {NSTextAlignmentNatural, NSTextAlignmentNatural, NSTextAlignmentCenter,
         layoutRTL ? NSTextAlignmentLeft : NSTextAlignmentRight, NSTextAlignmentJustified};
@@ -23,29 +23,8 @@ static void applyLabel(UiHostNode *node) {
         return;
     }
     if ([node.view isKindOfClass:UITextField.class]) { ((UITextField *)node.view).textAlignment = align; return; }
-    if ([node.view isKindOfClass:UITextView.class]) { ((UITextView *)node.view).textAlignment = align; return; }
-    if (![node.view isKindOfClass:UILabel.class]) return;
-    UILabel *label = (UILabel *)node.view;
-    label.numberOfLines = node.maxLines;
-    label.lineBreakMode = breaks;
-    label.textAlignment = align;
-    NSString *text = node.text ?: @"";
-    if (node.lineHeight <= 0) {
-        label.text = text;
-        return;
-    }
-    // In points that follow the text size, as the font does.
-    CGFloat height = [UIFontMetrics.defaultMetrics scaledValueForValue:node.lineHeight];
-    NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
-    paragraph.minimumLineHeight = height;
-    paragraph.maximumLineHeight = height;
-    paragraph.alignment = align;
-    paragraph.lineBreakMode = breaks;
-    // The extra space splits above and below the glyphs, as CSS's line-height does.
-    CGFloat offset = std::max<CGFloat>(0, (height - label.font.lineHeight) / 4);
-    label.attributedText = [[NSAttributedString alloc] initWithString:text attributes:@{
-        NSFontAttributeName: label.font, NSForegroundColorAttributeName: label.textColor ?: UIColor.labelColor,
-        NSParagraphStyleAttributeName: paragraph, NSBaselineOffsetAttributeName: @(offset)}];
+    if (node.kind == 3) { applyText(node, align, breaks); return; }
+    if ([node.view isKindOfClass:UITextView.class]) ((UITextView *)node.view).textAlignment = align;
 }
 
 // Whether a view hides what falls outside it: Style.clip, a radius without a shadow, a covering
@@ -126,9 +105,14 @@ static bool styleProp(UiHostNode *node, int code, int value) {
         if (code == 81) node.textAlign = value; else if (code == 82) node.maxLines = value; else node.lineHeight = value;
         applyLabel(node);
         YGNodeMarkDirty(node.yoga);
-    } else if (code == 83) {
+    } else if (code == 101 || code == 102) {
+        if (code == 101) node.textLines = value; else node.letterSpacing = value;
+        applyLabel(node);
+        YGNodeMarkDirty(node.yoga);
+    } else if (code == 103) { if (node.kind == 3) applyTouch(node, value); }
+    else if (code == 83) {
         node.shrink = value;
-        if (![node.view isKindOfClass:UIScrollView.class])
+        if (node.kind == 3 || ![node.view isKindOfClass:UIScrollView.class])
             YGNodeStyleSetFlexShrink(node.yoga, std::max<float>(value, YGNodeStyleGetFlexGrow(node.yoga) > 0 ? 1 : 0));
     } else if (code == 84) node.imageListening = value != 0;
     else if (code == 86) { node.italic = value != 0; applyFont(node); }

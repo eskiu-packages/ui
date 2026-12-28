@@ -173,7 +173,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
         } else if (kind == 6) {
             // A growing child also shrinks to its parent, so a scroll under it stays in the window.
             YGNodeStyleSetFlexGrow(node.yoga, before);
-            if (![node.view isKindOfClass:UIScrollView.class]) YGNodeStyleSetFlexShrink(node.yoga, std::max(node.shrink, before > 0 ? 1 : 0));
+            if (node.kind == 3 || ![node.view isKindOfClass:UIScrollView.class]) YGNodeStyleSetFlexShrink(node.yoga, std::max(node.shrink, before > 0 ? 1 : 0));
         }
         else if (kind == 7) YGNodeStyleSetFlexWrap(node.yoga, before ? YGWrapWrap : YGWrapNoWrap);
         else if (kind == 8) {
@@ -312,12 +312,13 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             if (node.access) applyAccess(node);
         } else if (kind == 5) { node.fontFile = value; applyFont(node); }
         else if (kind == 2) { node.placeholder = value; applyPlaceholder(node); }
+        else if (kind == 10) { node.spans = ui_spans(text); applyLabel(node); YGNodeMarkDirty(node.yoga); }
         else if (accessText(node, kind, value)) {}
         else if (kind == 3 && [node.view isKindOfClass:UIImageView.class]) loadImage(node, value);
     } else if (op == 3) {
         NSString *value = [NSString stringWithUTF8String:text ? text : ""];
         if (isTextInput(node.view)) setInputText(node.view, value);
-        else if ([node.view isKindOfClass:UILabel.class]) { node.text = value; applyLabel(node); }
+        else if (node.kind == 3) { node.text = value; applyLabel(node); }
         else [(UIButton *)node.view setTitle:value forState:UIControlStateNormal];
         YGNodeMarkDirty(node.yoga);
     } else if ((op == 4 || op == 5) && node.kind == 12) {

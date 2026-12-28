@@ -6,6 +6,7 @@
 #include "../commit.h"
 #include "../grid.h"
 #include "../image_color.h"
+#include "../spans.h"
 #include "ui_native.h"
 #include <chrono>
 #include <cmath>
@@ -87,10 +88,20 @@ static std::string driverCarry(const std::string &directive);
 // load listener, a modal's presentation and appearing, and the label's text.
 @property(nonatomic) int padTop, padRight, padBottom, padLeft, shrink, textAlign, maxLines, lineHeight, layoutMs;
 @property(nonatomic) int presentation, appear;
+// The lines on a Text (1 under, 2 through), its letter spacing in thousandths of a point and a
+// RichText's runs (host_richtext.inc).
+@property(nonatomic) int textLines, letterSpacing;
+@property(nonatomic) std::vector<UiSpan> spans;
 @property(nonatomic) bool italic, clip, cover, imageListening, placed, appearing;
 @property(nonatomic, copy) NSString *text;
 @end
 @implementation UiHostNode
+@end
+
+// A Text the user selects (`picks`) or whose links they press (host_richtext.inc).
+@interface UiRichView : UITextView
+@property(nonatomic) bool picks;
+@property(nonatomic, strong) UIColor *ink;
 @end
 
 static NSMutableDictionary<NSNumber *, UiHostNode *> *nodes;
@@ -128,7 +139,7 @@ static YGSize measure(YGNodeConstRef yoga, float width, YGMeasureMode widthMode,
         size = CGSizeMake(width, wrapped.height + insetH);
     }
     // A text view's width is its text's: as wide as a field at least.
-    if ([node.view isKindOfClass:UITextView.class] && widthMode == YGMeasureModeUndefined) size.width = std::max<CGFloat>(size.width, 120);
+    if (node.kind == 5 && [node.view isKindOfClass:UITextView.class] && widthMode == YGMeasureModeUndefined) size.width = std::max<CGFloat>(size.width, 120);
     // A slider is as wide as it is told: with nothing to limit it, as wide as macOS's. No view
     // is wider or taller than any screen: UIKit throws on a frame that is not a number.
     if ([node.view isKindOfClass:UISlider.class] && widthMode == YGMeasureModeUndefined) size.width = 160;
@@ -532,7 +543,7 @@ static void place(YGNodeRef yoga, UIView *parent) {
 // ends at the keyboard, so the scroll view only has to bring the field into its bounds.
 static void revealFocused(void) {
     for (UiHostNode *node in nodes.allValues) {
-        bool input = [node.view isKindOfClass:UITextField.class] || [node.view isKindOfClass:UITextView.class];
+        bool input = node.kind == 5;
         if (!input || !node.view.isFirstResponder) continue;
         for (UIView *up = node.view.superview; up; up = up.superview) {
             if (![up isKindOfClass:UIScrollView.class]) continue;
@@ -640,6 +651,7 @@ static UiEvents *events;
 
 #include "host_access.inc"
 #include "host_text.inc"
+#include "host_richtext.inc"
 #include "host_style.inc"
 // The host's node behind a view, or nil.
 static UiHostNode *nodeOf(UIView *view) {

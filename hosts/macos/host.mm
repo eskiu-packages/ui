@@ -7,6 +7,7 @@
 #include "../commit.h"
 #include "../grid.h"
 #include "../image_color.h"
+#include "../spans.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
@@ -97,6 +98,10 @@ static bool driverHostRequest(const std::string &request, std::string &answer);
 // listens to its image, and whether a modal appeared.
 @property(nonatomic) int textAlign, maxLines, lineHeight, zIndex, layoutMs, presentation, appear;
 @property(nonatomic) bool italic, clip, shrinkSet, imageListening, appeared;
+// The lines on a Text (1 under, 2 through), its letter spacing in thousandths of a point, what
+// the user does with it (prop 103) and a RichText's runs.
+@property(nonatomic) int textLines, letterSpacing, touch;
+@property(nonatomic) std::vector<UiSpan> spans;
 @property(nonatomic, copy) NSString *text;
 // A scroll with a RefreshControl (prop 22): refreshing, pulled past its top, its spinner.
 @property(nonatomic) bool refreshable, refreshing, pulled;

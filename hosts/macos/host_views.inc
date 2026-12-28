@@ -478,6 +478,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             if (node.access) applyAccess(node);
         } else if (kind == 5) { node.fontFile = value; applyFont(node); }
         else if (kind == 2) { node.placeholder = value; applyPlaceholder(node); }
+        else if (kind == 10) { node.spans = ui_spans(text); applyLabel(node); }
         else if (accessText(node, kind, value)) {}
         else if (kind == 3 && [node.view isKindOfClass:UiImageView.class]) loadImage(node, value);
     } else if (op == 3) {

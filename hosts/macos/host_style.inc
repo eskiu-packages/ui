@@ -61,13 +61,14 @@ static NSString *fontName(NSString *file) {
 // The default text size, as the web host's.
 static const CGFloat kTextSize = 16;
 
-static NSFont *fontOf(UiHostNode *node) {
-    CGFloat size = node.fontSize > 0 ? node.fontSize : kTextSize;
-    NSString *custom = node.fontFile ? fontName(node.fontFile) : nil;
+static NSFont *textFont(NSString *file, int points, int weight, bool italic) {
+    CGFloat size = points > 0 ? points : kTextSize;
+    NSString *custom = file ? fontName(file) : nil;
     NSFont *font = custom ? [NSFont fontWithName:custom size:size] : nil;
-    font = font ?: [NSFont systemFontOfSize:size weight:weightOf(node.fontWeight)];
-    return node.italic ? [NSFontManager.sharedFontManager convertFont:font toHaveTrait:NSItalicFontMask] : font;
+    font = font ?: [NSFont systemFontOfSize:size weight:weightOf(weight)];
+    return italic ? [NSFontManager.sharedFontManager convertFont:font toHaveTrait:NSItalicFontMask] : font;
 }
+static NSFont *fontOf(UiHostNode *node) { return textFont(node.fontFile, node.fontSize, node.fontWeight, node.italic); }
 
 // A button's title: the system's for a push button, else in the node's font and color.
 static void applyButtonTitle(UiHostNode *node) {
