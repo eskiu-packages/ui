@@ -60,6 +60,7 @@ void Scene(int scene) {
     if (scene == 9) { SidewaysScene(); }
     if (scene == 10) { ListScene(); }
     if (scene == 11) { RichScene(); }
+    if (scene == 12) { NetScene(); }
     if (scene == 7) {
         Row(Style{test_id: "pair", width: 200, gap: 0}) {
             TextWith(Style{width: 50, test_id: "first"}, "First");
@@ -120,6 +121,7 @@ void App() {
             ButtonWith(Style{test_id: "sideways"}, "Sideways") { scene.set(9); }
             ButtonWith(Style{test_id: "list"}, "List") { scene.set(10); }
             ButtonWith(Style{test_id: "richtext"}, "Rich text") { scene.set(11); }
+            ButtonWith(Style{test_id: "net"}, "Network") { scene.set(12); }
         }
         Scenes(scene.get());
     }
@@ -139,6 +141,58 @@ void ListScene() {
     Row(Style{gap: 12}) {
         ButtonWith(Style{test_id: "to120"}, "Item 120") { ui_scroll_to_item("tall", 120, false); }
         ButtonWith(Style{test_id: "last"}, "Last") { ui_scroll_to_end("tall", false); }
+    }
+}
+
+// Requests to tests/net/server.py: bytes both ways, a form, the progress and stopping one.
+void NetScene() {
+    *StringState said = use_string("nothing");
+    *Signal<int> told = use_signal<int>(0);
+    *Signal<int> which = use_signal<int>(0);
+    TextWith(Style{test_id: "said"}, said.get());
+    ButtonWith(Style{test_id: "echo"}, "Bytes") {
+        *uint8 bytes = alloc<uint8>(5);
+        bytes[0] = (uint8)1; bytes[2] = (uint8)200; bytes[3] = (uint8)255; bytes[4] = (uint8)'z';
+        ui_fetch(FetchRequest{url: "http://127.0.0.1:8931/echo", data: bytes, length: 5}, void(FetchResult r) {
+            if (r.length != 5) { said.set(textf("%d: %lld bytes %s", r.status, r.length, r.error)); return; }
+            said.set(textf("%d: 5 bytes, %d %d %d %d %d", r.status, (int)r.data[0], (int)r.data[1], (int)r.data[2], (int)r.data[3], (int)r.data[4]));
+        });
+        free(bytes);
+    }
+    ButtonWith(Style{test_id: "form"}, "Form") {
+        *uint8 bytes = alloc<uint8>(3);
+        bytes[0] = (uint8)1; bytes[2] = (uint8)2;
+        List<FormPart> form;
+        form.push(FormPart{name: "title", value: "ñ🙂"});
+        form.push(FormPart{name: "file", data: bytes, length: 3, file_name: "raw.bin"});
+        ui_fetch(FetchRequest{url: "http://127.0.0.1:8931/form", form: &form}, void(FetchResult r) { said.set(textf("%d: %s%s", r.status, r.body, r.error)); });
+        form.free();
+        free(bytes);
+    }
+    ButtonWith(Style{test_id: "big"}, "Download") {
+        told.set(0);
+        int request = ui_fetch(FetchRequest{url: "http://127.0.0.1:8931/big"}, void(FetchResult r) {
+            said.set(textf("%d: %lld bytes, %d last, %s", r.status, r.length, r.length > 0 ? (int)r.data[r.length - 1] : 0, told.get() > 2 ? "told" : "not told"));
+        });
+        ui_on_fetch_progress(request, void(FetchProgress p) { if (p.to_receive == 1048576) { told.set(told.get() + 1); } });
+    }
+    ButtonWith(Style{test_id: "upload"}, "Upload") {
+        told.set(0);
+        *uint8 bytes = alloc<uint8>(1048576);
+        int request = ui_fetch(FetchRequest{url: "http://127.0.0.1:8931/size", data: bytes, length: 1048576}, void(FetchResult r) {
+            said.set(textf("%d: %s, %s", r.status, r.body, told.get() > 0 ? "told" : "not told"));
+        });
+        free(bytes);
+        ui_on_fetch_progress(request, void(FetchProgress p) { if (p.sent > 0 && p.to_send == 1048576) { told.set(told.get() + 1); } });
+    }
+    ButtonWith(Style{test_id: "slow"}, "Stop") {
+        which.set(ui_fetch(FetchRequest{url: "http://127.0.0.1:8931/slow"}, void(FetchResult r) { said.set("it ended"); }));
+        ui_on_fetch_progress(which.get(), void(FetchProgress p) {
+            if (p.received > 0 && which.get() != 0) { ui_fetch_cancel(which.get()); which.set(0); said.set("stopped"); }
+        });
+    }
+    ButtonWith(Style{test_id: "missing"}, "Nobody there") {
+        ui_fetch(FetchRequest{url: "http://127.0.0.1:1/"}, void(FetchResult r) { said.set(textf("%d: %s", r.status, r.error[0] != 0 ? "failed" : "no reason")); });
     }
 }
 
