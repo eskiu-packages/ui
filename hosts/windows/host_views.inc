@@ -6,6 +6,7 @@ static LRESULT notifyChild(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, bo
 static Node *transformedAt(HWND parent, POINT point, POINT &local);
 static bool clickTransformed(HWND parent, POINT point);
 static void paintText(Node *node, HDC hdc, RECT rect);
+static bool richMessage(HWND hwnd, Node *node, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT *result);
 static LRESULT paintSliderAccent(Node *node, NMCUSTOMDRAW *draw);
 
 // Whether the click at `point` (client pixels) is on a disabled control inside `hwnd`.
@@ -342,6 +343,10 @@ static LRESULT CALLBACK nodeSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             EndPaint(hwnd, &ps);
             return 0;
         }
+    }
+    if (Node *node = nodeOf(hwnd); node && node->touch && msg != WM_NCDESTROY) {
+        LRESULT done = 0;
+        if (richMessage(hwnd, node, msg, wParam, lParam, &done)) return done;
     }
     LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
     if (Node *node = nodeOf(hwnd)) if (node->kind == 4 || node->kind == 9 || node->kind == 15) glassUsed(hwnd, msg);

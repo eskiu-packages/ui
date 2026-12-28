@@ -3,6 +3,8 @@
 // ---- measuring ----
 
 static SIZE measureLines(Node *node, int limit);
+static SIZE measureRich(Node *node, int limit);
+static bool isRich(Node *node);
 static bool transformed(Node *node);
 static void refreshBlurs();
 static void placeRing(void);
@@ -61,7 +63,7 @@ static YGSize measure(YGNodeConstRef yoga, float width, YGMeasureMode widthMode,
     double w = 0, h = 0;
     if (node->kind == 3) {
         int limit = limitW < 1e8 ? (int)std::floor(limitW * scale) : 0;
-        SIZE size = node->lineHeight > 0 || node->maxLines > 0 ? measureLines(node, limit) : measureText(fontOf(node), node->text, limit, true);
+        SIZE size = isRich(node) ? measureRich(node, limit) : node->lineHeight > 0 || node->maxLines > 0 ? measureLines(node, limit) : measureText(fontOf(node), node->text, limit, true);
         w = size.cx / scale;
         h = size.cy / scale;
     } else if (node->kind == 4) {

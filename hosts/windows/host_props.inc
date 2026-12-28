@@ -127,6 +127,7 @@ static void inkText(Node *node, HDC hdc, RECT rect, COLORREF color) {
 // A Text, painted by the host.
 static void paintText(Node *node, HDC hdc, RECT rect) {
     FillRect(hdc, &rect, brushOf(ownBackdrop(node)));
+    if (isRich(node)) { paintRich(node, hdc, rect); return; }
     inkText(node, hdc, rect, colorRef(node->textColor ? node->textColor : defaultText()));
 }
 
@@ -239,6 +240,9 @@ static bool styleProp(Node *node, int code, int value) {
     case 84: node->imageListening = value != 0; return true;
     case 85: node->lineHeight = value; break;
     case 86: node->italic = value != 0; applyFont(node); break;
+    case 101: node->textLines = value; break;
+    case 102: node->letterSpacing = value; break;
+    case 103: node->touch = value; break;
     case 87: node->zIndex = value; stacking = stacking || value; restack(parentNode(node)); return true;
     case 88: node->clip = value != 0; applyClip(node); return true;
     case 89: node->presentation = value; return true;

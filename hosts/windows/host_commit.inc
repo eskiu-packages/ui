@@ -281,6 +281,12 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             applyAccessRole(node);
         } else if (kind == 8 || kind == 9) applyAccessText(node, kind, value);
         else if (kind == 5) { node->fontFile = value; applyFont(node); }
+        else if (kind == 10 && node->kind == 3) {
+            node->spans = ui_spans(text);
+            node->pickFrom = node->pickTo = 0;
+            YGNodeMarkDirty(node->yoga);
+            InvalidateRect(node->hwnd, nullptr, TRUE);
+        }
         else if (kind == 2 && node->kind == 5 && node->inner) {
             node->placeholder = value;
             SendMessageW(node->inner, EM_SETCUEBANNER, TRUE, (LPARAM)value.c_str());
@@ -288,6 +294,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
     } else if (op == 3) {
         std::wstring value = wide(text);
         node->text = value;
+        node->pickFrom = node->pickTo = 0;
         if (node->kind == 5 && node->inner) setEditText(node, value);
         else if (node->hwnd && (node->kind == 3 || node->kind == 4)) {
             SetWindowTextW(node->hwnd, value.c_str());

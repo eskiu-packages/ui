@@ -42,6 +42,7 @@ using std::min;
 #include "../commit.h"
 #include "../grid.h"
 #include "../image_color.h"
+#include "../spans.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
@@ -182,6 +183,11 @@ struct Node {
     double frameFrom[4] = {}, frameT = 1, shownScale = 100, shownRotate = 0;
     bool refreshable = false, refreshing = false;
     double pulled = 0, pullAt = 0;
+    // The lines on a Text (1 under, 2 through), its letter spacing in thousandths of a point, what
+    // the user does with it (prop 103), a RichText's runs and what is selected (host_rich.inc).
+    int textLines = 0, letterSpacing = 0, touch = 0;
+    std::vector<UiSpan> spans;
+    size_t pickFrom = 0, pickTo = 0;
     Node *refreshSpinner = nullptr;
     int hue = 0, saturation = 100;   // an image's (props 92 and 93)
 };
@@ -598,6 +604,7 @@ static void buffered(HWND hwnd, HDC hdc, F paint) {
 #include "host_input.inc"
 #include "host_access.inc"
 #include "host_views.inc"
+#include "host_rich.inc"
 #include "host_props.inc"
 #include "host_effects.inc"
 #include "host_glass.inc"

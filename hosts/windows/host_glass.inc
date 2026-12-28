@@ -249,6 +249,17 @@ static void glassContent(Graphics &g, HWND hwnd, Node *node, int w, int h) {
     switch (node->kind) {
     case 3: {
         boxOn(g, node, box, node->shownBackground);
+        if (isRich(node)) {
+            for (auto &mark : richMarks(node, RECT{0, 0, w, h})) {
+                RECT r = mark.first;
+                Gdiplus::SolidBrush brush(colorOf(mark.second));
+                g.FillRectangle(&brush, (INT)r.left, (INT)r.top, (INT)(r.right - r.left), (INT)(r.bottom - r.top));
+            }
+            std::set<int> inks;
+            for (const RichRun &run : richText(node, 0).runs) inks.insert(runInk(node, run));
+            for (int ink : inks) glassInk(g, w, h, ink, [&](HDC hdc, RECT r) { inkRich(node, hdc, r, &ink); });
+            return;
+        }
         int color = node->textColor ? node->textColor : defaultText();
         glassInk(g, w, h, color, [&](HDC hdc, RECT r) { inkText(node, hdc, r, RGB(255, 255, 255)); });
         return;
