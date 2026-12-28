@@ -350,11 +350,27 @@ static void onPressDown(GtkGestureClick *gesture, int, double, double, gpointer)
     node->pressed = true;
     applyOpacity(node);
 }
+// A link of a RichText was pressed, by the index of its run: not a press of what the text is in.
+static void later(std::function<void()> work);
+static bool linkPressed;
+static gboolean onTextLink(GtkLabel *, const char *index, gpointer id) {
+    auto found = nodes.find(GPOINTER_TO_INT(id));
+    if (found == nodes.end()) return TRUE;
+    Node *node = found->second;
+    size_t at = (size_t)atoi(index);
+    if (at >= node->spans.size() || !live(node)) return TRUE;
+    linkPressed = true;
+    int generation = node->generation;
+    std::string link = node->spans[at].link;
+    later([id, generation, link]() { linkPressed = false; ui_dispatch_link(GPOINTER_TO_INT(id), generation, link.c_str()); });
+    return TRUE;
+}
 static void onPressUp(GtkGestureClick *gesture, int, double x, double y, gpointer) {
     Node *node = nodeOfBox(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture)));
     if (!node || !node->pressed) return;
     node->pressed = false;
     applyOpacity(node);
+    if (linkPressed) return;
     if (x >= 0 && y >= 0 && x <= node->w && y <= node->h && live(node)) ui_dispatch(node->id, node->generation);
 }
 static void onPressStop(GtkGesture *gesture, gpointer) {

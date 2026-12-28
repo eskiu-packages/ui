@@ -123,6 +123,9 @@ static bool styleProp(Node *node, int code, int value) {
     case 84: node->imageListening = value != 0; return true;
     case 85: node->lineHeight = value; applyFont(node); return true;
     case 86: node->italic = value != 0; applyFont(node); return true;
+    case 101: node->textLines = value; applyFont(node); return true;
+    case 102: node->letterSpacing = value; applyFont(node); return true;
+    case 103: if (node->kind == 3 && node->content) gtk_label_set_selectable(GTK_LABEL(node->content), value & 1); return true;
     case 87: {
         node->zIndex = value;
         stacking = stacking || value;

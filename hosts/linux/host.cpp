@@ -11,6 +11,7 @@
 #include "../commit.h"
 #include "../grid.h"
 #include "../image_color.h"
+#include "../spans.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <algorithm>
@@ -130,6 +131,10 @@ struct Node {
     int textAlign = 0, maxLines = 0, lineHeight = 0, zIndex = 0, layoutMs = 0, presentation = 0, appear = 0, parentId = 0;
     bool italic = false, clip = false, shrinkSet = false, imageListening = false, appeared = false;
     bool refreshable = false, refreshing = false, pulled = false;
+    // The lines on a Text (1 under, 2 through), its letter spacing in thousandths of a point and a
+    // RichText's runs.
+    int textLines = 0, letterSpacing = 0;
+    std::vector<UiSpan> spans;
     GtkWidget *refreshSpinner = nullptr;
     std::vector<GdkPaintable *> backdrop;
 };

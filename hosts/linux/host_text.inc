@@ -15,6 +15,61 @@ static void applyTextViewFont(Node *node);
 // not load.
 static std::string fontFamily(const std::string &file);
 
+static PangoAttribute *colorAttribute(int color, bool ink) {
+    guint32 v = (guint32)color;
+    guint16 r = (guint16)((v >> 24) * 257), g = (guint16)(((v >> 16) & 255) * 257), b = (guint16)(((v >> 8) & 255) * 257);
+    return ink ? pango_attr_foreground_new(r, g, b) : pango_attr_background_new(r, g, b);
+}
+
+// A RichText's runs over the text's own attributes, each on its bytes.
+static void spanAttributes(PangoAttrList *list, Node *node, bool colored) {
+    guint at = 0;
+    for (const UiSpan &span : node->spans) {
+        guint end = at + (guint)span.text.size();
+        auto put = [&](PangoAttribute *attribute) {
+            attribute->start_index = at;
+            attribute->end_index = end;
+            pango_attr_list_change(list, attribute);
+        };
+        if (span.size) put(pango_attr_size_new_absolute((int)std::lround(span.size * textScale * PANGO_SCALE)));
+        if (span.weight) put(pango_attr_weight_new((PangoWeight)span.weight));
+        if (span.italic) put(pango_attr_style_new(PANGO_STYLE_ITALIC));
+        if (span.spacing) put(pango_attr_letter_spacing_new((int)std::lround(span.spacing * PANGO_SCALE)));
+        if (!span.font.empty()) {
+            std::string family = fontFamily(span.font);
+            if (!family.empty()) put(pango_attr_family_new(family.c_str()));
+        }
+        // GtkLabel underlines links by itself.
+        if (span.underline || !span.link.empty()) put(pango_attr_underline_new(span.underline || (node->textLines & 1) ? PANGO_UNDERLINE_SINGLE : PANGO_UNDERLINE_NONE));
+        if (span.strike) put(pango_attr_strikethrough_new(TRUE));
+        if (colored && span.color) {
+            put(colorAttribute(span.color, true));
+            put(pango_attr_foreground_alpha_new((guint16)((span.color & 255) * 257)));
+        }
+        if (colored && span.background) {
+            put(colorAttribute(span.background, false));
+            put(pango_attr_background_alpha_new((guint16)((span.background & 255) * 257)));
+        }
+        at = end;
+    }
+}
+
+// A Text's words: a RichText's links as the label's own, named by their run.
+static void showText(Node *node) {
+    GtkLabel *label = GTK_LABEL(node->content);
+    if (node->spans.empty()) { gtk_label_set_text(label, node->title.c_str()); return; }
+    std::string markup;
+    for (size_t i = 0; i < node->spans.size(); i++) {
+        char *text = g_markup_escape_text(node->spans[i].text.c_str(), -1);
+        bool link = !node->spans[i].link.empty();
+        if (link) markup += "<a href=\"" + std::to_string(i) + "\">";
+        markup += text;
+        if (link) markup += "</a>";
+        g_free(text);
+    }
+    gtk_label_set_markup(label, markup.c_str());
+}
+
 // The attributes of a text in the node's font and color (sized when `sized`).
 static PangoAttrList *textAttributes(Node *node, bool sized, bool colored) {
     PangoAttrList *list = pango_attr_list_new();
@@ -30,10 +85,13 @@ static PangoAttrList *textAttributes(Node *node, bool sized, bool colored) {
     }
     if (colored && node->textColor) {
         uint32_t v = (uint32_t)node->textColor;
-        pango_attr_list_insert(list, pango_attr_foreground_new((guint16)((v >> 24) * 257), (guint16)(((v >> 16) & 255) * 257),
-                                                               (guint16)(((v >> 8) & 255) * 257)));
+        pango_attr_list_insert(list, colorAttribute(node->textColor, true));
         pango_attr_list_insert(list, pango_attr_foreground_alpha_new((guint16)((v & 255) * 257)));
     }
+    if (node->letterSpacing) pango_attr_list_insert(list, pango_attr_letter_spacing_new((int)std::lround(node->letterSpacing / 1000.0 * PANGO_SCALE)));
+    if (node->textLines & 1) pango_attr_list_insert(list, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
+    if (node->textLines & 2) pango_attr_list_insert(list, pango_attr_strikethrough_new(TRUE));
+    if (!node->spans.empty()) spanAttributes(list, node, colored);
     return list;
 }
 
@@ -97,8 +155,20 @@ static YGSize measure(YGNodeConstRef yoga, float width, YGMeasureMode widthMode,
         }
         PangoRectangle logical;
         pango_layout_get_pixel_extents(layout, nullptr, &logical);
-        g_object_unref(layout);
         w = logical.width; h = logical.height;
+        // Pango breaks spaced letters at the width it says they take: a little more, until it
+        // does not.
+        bool spaced = node->letterSpacing > 0;
+        for (const UiSpan &span : node->spans) spaced = spaced || span.spacing > 0;
+        if (spaced) {
+            int lines = pango_layout_get_line_count(layout);
+            for (int k = 0; k < 32; k++) {
+                pango_layout_set_width(layout, (int)(std::ceil(w) * PANGO_SCALE));
+                if (pango_layout_get_line_count(layout) <= lines) break;
+                w += 1;
+            }
+        }
+        g_object_unref(layout);
     } else if (node->kind == 7) {
         if (node->texture) { w = gdk_texture_get_width(node->texture); h = gdk_texture_get_height(node->texture); }
     } else if (node->kind == 10) {

@@ -37,6 +37,7 @@ static void createNode(int id, int generation, int kind) {
         gtk_label_set_wrap_mode(GTK_LABEL(content), PANGO_WRAP_WORD_CHAR);
         gtk_label_set_xalign(GTK_LABEL(content), 0);
         gtk_label_set_yalign(GTK_LABEL(content), 0);
+        g_signal_connect(content, "activate-link", G_CALLBACK(onTextLink), GINT_TO_POINTER(id));
         PangoAttrList *list = textAttributes(node, true, true);
         gtk_label_set_attributes(GTK_LABEL(content), list);
         pango_attr_list_unref(list);
@@ -267,6 +268,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         if (kind == 4 && node->kind == 13) mountNative(node, text);
         else if (kind == 1) { node->label = value; applyLabel(node); }
         else if (kind == 8 || kind == 9) applyAccessText(node, kind, value);
+        else if (kind == 10 && node->kind == 3) { node->spans = ui_spans(text); showText(node); applyFont(node); }
         else if (kind == 5) { node->fontFile = value; applyFont(node); }
         else if (kind == 2 && node->kind == 5 && node->content) {
             // A multiline field (GtkTextView) has no placeholder: it is kept for a one-line one.
@@ -277,7 +279,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
     } else if (op == 3) {
         const char *value = text ? text : "";
         if (node->kind == 4) { node->title = value; applyButtonTitle(node); }
-        else if (node->kind == 3 && node->content) gtk_label_set_text(GTK_LABEL(node->content), value);
+        else if (node->kind == 3 && node->content) { node->title = value; showText(node); }
         else if (node->kind == 5) setInputText(node, value);
         YGNodeMarkDirty(node->yoga);
     } else if ((op == 4 || op == 5) && node->kind == 12) {
