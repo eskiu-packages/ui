@@ -61,6 +61,7 @@ void Scene(int scene) {
     if (scene == 10) { ListScene(); }
     if (scene == 11) { RichScene(); }
     if (scene == 12) { NetScene(); }
+    if (scene == 13) { FieldScene(); }
     if (scene == 7) {
         Row(Style{test_id: "pair", width: 200, gap: 0}) {
             TextWith(Style{width: 50, test_id: "first"}, "First");
@@ -122,6 +123,7 @@ void App() {
             ButtonWith(Style{test_id: "list"}, "List") { scene.set(10); }
             ButtonWith(Style{test_id: "richtext"}, "Rich text") { scene.set(11); }
             ButtonWith(Style{test_id: "net"}, "Network") { scene.set(12); }
+            ButtonWith(Style{test_id: "limits"}, "Limits") { scene.set(13); }
         }
         Scenes(scene.get());
     }
@@ -141,6 +143,27 @@ void ListScene() {
     Row(Style{gap: 12}) {
         ButtonWith(Style{test_id: "to120"}, "Item 120") { ui_scroll_to_item("tall", 120, false); }
         ButtonWith(Style{test_id: "last"}, "Last") { ui_scroll_to_end("tall", false); }
+    }
+}
+
+// What a field takes and shows (max_length, read_only, placeholder_color) and its selection.
+void FieldScene() {
+    *StringState code = use_string("");
+    *StringState fixed = use_string("read me");
+    *StringState notes = use_string("");
+    *StringState where = use_string("none");
+    ui_on_selection(void(int start, int end) { where.set(textf("%d to %d", start, end)); });
+    TextInput_bind(Input{style: Style{test_id: "code", width: 220}, placeholder: "Code", max_length: 6, placeholder_color: 0xD0342CFF}, code);
+    TextInput_bind(Input{style: Style{test_id: "fixed", width: 220}, read_only: true}, fixed);
+    TextInput_bind(Input{style: Style{test_id: "notes", width: 220, height: 70}, placeholder: "Notes", multiline: true,
+        placeholder_color: 0x2C6ED0FF}, notes);
+    TextInput_bind(Input{style: Style{test_id: "plain", width: 220, height: 50}, placeholder: "Plain notes", multiline: true}, notes);
+    TextWith(Style{test_id: "where"}, where.get());
+    Row(Style{gap: 8}) {
+        ButtonWith(Style{test_id: "middle"}, "Middle") { ui_select_text("code", 1, 4); }
+        ButtonWith(Style{test_id: "all"}, "All") { ui_select_all("code"); }
+        ButtonWith(Style{test_id: "caret"}, "Cursor") { ui_select_text("code", 3); }
+        ButtonWith(Style{test_id: "swap"}, "Swap") { code.set("wxyz"); }
     }
 }
 

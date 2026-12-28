@@ -1,0 +1,20 @@
+# A field's limit, read only, its selection told in bytes and moved by the app.
+tap limits
+clock real
+type code "abcdefgh"
+expect code text "abcdef"
+type code "añbcd"
+expect code text "añbcd"
+tap middle
+expect where text "1 to 4"
+tap all
+expect where text "0 to 6"
+tap caret
+expect where text "3 to 3"
+tap swap
+expect code text "wxyz"
+expect where text "2 to 2"
+type fixed "changed"
+expect fixed text "read me"
+type notes "one"
+expect plain text "one"
