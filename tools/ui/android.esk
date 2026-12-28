@@ -345,6 +345,32 @@ string build_android(Project* p) {
     return apk;
 }
 
+// The ui.toml [android.window] sizes as the activity's <layout>: where an app is a window (Meta
+// Quest's panels, a desktop mode), the size it opens at and the smallest it takes, in dp.
+string android_window(Project* p) {
+    string[4] keys = {"android.window.width", "android.window.height", "android.window.min_width", "android.window.min_height"};
+    string[4] names = {"defaultWidth", "defaultHeight", "minWidth", "minHeight"};
+    String attributes;
+    defer String_free(&attributes);
+    for (i in 0..4) {
+        string value = p.config.string(keys[i]);
+        if (value == null) { continue; }
+        int64 n = (int64)strlen(value);
+        bool number = n > 0 && n < 6 && value[0] != '0';
+        for (at in 0..n) { if (value[at] < '0' || value[at] > '9') { number = false; } }
+        if (!number) {
+            String wrong;
+            String_format(&wrong, "ui: ui.toml's %s is a number of dp, such as \"1280\", not \"%s\"", keys[i], value);
+            fail(wrong.data);
+        }
+        String_appendf(&attributes, " android:%s=\"%sdp\"", names[i], value);
+    }
+    if (attributes.len == 0) { return ""; }
+    String out;
+    String_appendf(&out, "      <layout%s/>\n", attributes.data);
+    return out.data;
+}
+
 // The manifest: the app's id (as the package attribute when `package`; Gradle takes it from
 // the build file), its permissions and label, and the activity the JNI names are built from,
 // with the classes whose setup() it runs.
@@ -362,14 +388,14 @@ string android_manifest(Project* p, string setup_classes, bool package) {
         " android:usesCleartextTraffic=\"true\" android:supportsRtl=\"true\">\n"
         "    <activity android:name=\"org.eskiu.ui.UiActivity\" android:exported=\"true\" android:launchMode=\"singleTask\"\n"
         "      android:configChanges=\"uiMode|locale|layoutDirection|fontScale|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density\" >\n"
-        "      <meta-data android:name=\"org.eskiu.ui.native\" android:value=\"%s\"/>\n%s"
+        "%s      <meta-data android:name=\"org.eskiu.ui.native\" android:value=\"%s\"/>\n%s"
         "      <intent-filter><action android:name=\"android.intent.action.MAIN\"/>"
         "<category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter>\n%s%s"
         "    </activity>\n%s%s  </application>\n</manifest>\n",
         attribute.data == null ? "" : attribute.data,
         package ? "  <uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"36\"/>\n" : "",
         android_permissions(p), xml_escape(p.display.data), app_icon(p) != null ? " android:icon=\"@mipmap/ic_launcher\"" : "",
-        android_splash_theme(p), package ? " android:debuggable=\"true\"" : "", setup_classes, android_splash_meta(p),
+        android_splash_theme(p), package ? " android:debuggable=\"true\"" : "", android_window(p), setup_classes, android_splash_meta(p),
         android_scheme(p), android_links(p), android_receivers(p), android_meta_data(p));
     return manifest.data;
 }

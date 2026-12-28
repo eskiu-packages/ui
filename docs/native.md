@@ -374,6 +374,12 @@ dependencies = ["com.google.android.material:material:1.12.0"]
 receivers = ["org.example.Alarm"]   # broadcast receivers in native/android, for the manifest
 features = ["android.hardware.camera.ar"]   # <uses-feature>: Google Play lists the app only on such devices
 
+[android.window]                 # where the app is a window: a Meta Quest panel, a desktop mode
+width = "1280"                   # the size it opens at, in dp
+height = "720"
+min_width = "800"                # the smallest the person can make it
+min_height = "450"
+
 [android.meta_data]
 "com.google.ar.core" = "optional"   # <meta-data> in the manifest's <application>
 ```

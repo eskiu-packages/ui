@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ui.toml` `[app] links`: https links to these hosts open the app on iOS and Android
   ([navigation](docs/navigation.md#https-links)).
 - `ui.toml` `[ios.entitlements]`.
+- `ui.toml` `[android.window]`: the size the app opens at, and the smallest, where it is a window
+  (Meta Quest's panels, a desktop mode).
 - `ui run`, `ui serve` and the IDEs' Debug build the app with debug information when the compiler has
   `-g` (Eskiu 0.19): breakpoints and backtraces in `.esk` files.
 - `ui agent` and `ui test`: `link` presses a link of a RichText.

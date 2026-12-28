@@ -58,7 +58,7 @@ int main() {
     fs_remove_all(dir);
     fs_mkdir_p(join(dir, "app"));
     fs_mkdir_p(join(dir, "pkg"));
-    fs_write_text(join(dir, "app/ui.toml"), "[app]\nlinks = [\"example.com\", \"*.example.org\"]\n\n[ios.entitlements]\n\"aps-environment\" = \"development\"\n\"com.apple.security.application-groups\" = [\"group.app\"]\n\n[android]\nfeatures = [\"android.hardware.camera.ar\"]\n\n[android.meta_data]\n\"com.google.ar.core\" = \"required\"\n");
+    fs_write_text(join(dir, "app/ui.toml"), "[app]\nlinks = [\"example.com\", \"*.example.org\"]\n\n[ios.entitlements]\n\"aps-environment\" = \"development\"\n\"com.apple.security.application-groups\" = [\"group.app\"]\n\n[android]\nfeatures = [\"android.hardware.camera.ar\"]\n\n[android.window]\nwidth = \"1280\"\nheight = \"720\"\nmin_width = \"800\"\n\n[android.meta_data]\n\"com.google.ar.core\" = \"required\"\n");
     fs_write_text(join(dir, "pkg/ui.toml"),
         "[app]\nlinks = [\"other.com\"]\n\n[ios.entitlements]\n\"com.apple.security.application-groups\" = [\"group.pkg\"]\n\"com.apple.developer.healthkit\" = true\n\n[android]\npermissions = [\"android.permission.CAMERA\"]\n\n[android.meta_data]\n"
         "\"com.google.ar.core\" = \"optional\"\nquoted = \"a \\\"b\\\" & <c>\"\n");
@@ -81,6 +81,8 @@ int main() {
     check(strstr(manifest, "android.permission.CAMERA") != null, "the package's other entries");
     check(strstr(manifest, "  <uses-feature android:name=\"android.hardware.camera.ar\"/>\n") != null, "[android] features");
     check(strstr(manifest, "<uses-feature") < application, "features before <application>");
+    string window = strstr(manifest, "      <layout android:defaultWidth=\"1280dp\" android:defaultHeight=\"720dp\" android:minWidth=\"800dp\"/>\n");
+    check(window != null && window < activity_end, "[android.window] in the activity");
     string filter = strstr(manifest, "<intent-filter android:autoVerify=\"true\">");
     check(filter != null && filter < activity_end, "[app] links in the activity");
     check(strstr(manifest, "<data android:scheme=\"https\"/><data android:host=\"example.com\"/><data android:host=\"*.example.org\"/></intent-filter>") != null, "the links' hosts");
