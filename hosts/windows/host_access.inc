@@ -214,8 +214,16 @@ static void setEditText(Node *node, const std::wstring &value) {
     if (!node->inner || editText(node) == value) return;
     std::wstring shown;
     for (wchar_t c : value) { if (c == L'\n') shown += L'\r'; shown += c; }
+    // The cursor stays at the end when it was there, else where it was.
+    DWORD at = 0;
+    SendMessageW(node->inner, EM_GETSEL, (WPARAM)&at, 0);
+    bool end = (int)at >= GetWindowTextLengthW(node->inner);
     node->settingText = true;
     SetWindowTextW(node->inner, shown.c_str());
+    if (GetFocus() == node->inner) {
+        size_t to = end ? shown.size() : std::min((size_t)at, shown.size());
+        SendMessageW(node->inner, EM_SETSEL, to, to);
+    }
     node->settingText = false;
 }
 
@@ -260,7 +268,9 @@ static void makeEdit(Node *node) {
     node->inner = edit;
     SendMessageW(edit, WM_SETFONT, (WPARAM)fontOf(node), FALSE);
     SendMessageW(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
-    if (!node->placeholder.empty()) SendMessageW(edit, EM_SETCUEBANNER, TRUE, (LPARAM)node->placeholder.c_str());
+    SetWindowSubclass(edit, fieldSubclass, 2, 0);
+    applyPlaceholder(node);
+    applyFieldOptions(node);
     setEditText(node, text);
     if (old) DestroyWindow(old);
     applyTheme(node);

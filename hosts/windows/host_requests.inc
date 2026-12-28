@@ -139,6 +139,8 @@ static void ui_host_command(int request, int command, int count, const char **st
         if (focus && IsChild(mainWindow, focus)) SetFocus(mainWindow);
     } else if (command == 14 && count >= 2) {
         wantReveal(atoi(strings[0]), atoi(strings[1]));
+    } else if (command == 17 && count >= 3) {
+        selectText(atoi(strings[0]), atoi(strings[1]), atoi(strings[2]));
     } else if (command == 15 && count >= 3) {
         wantScroll(atoi(strings[0]), atoi(strings[1]), strings[2][0] == '1');
     } else if (command == 5 && count >= 2) {

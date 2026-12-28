@@ -668,6 +668,6 @@ static LRESULT CALLBACK fieldSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         RemoveWindowSubclass(hwnd, fieldSubclass, id);
     }
     LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
-    if (msg != WM_NCDESTROY) glassUsed(hwnd, msg);
+    if (msg != WM_NCDESTROY) { fieldAfter(hwnd, msg, wParam); glassUsed(hwnd, msg); }
     return result;
 }

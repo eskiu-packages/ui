@@ -153,11 +153,12 @@ static std::string driverCarry(const std::string &d) {
         SetFocus(node->inner);
         std::wstring typed = wide(driverText(d, "text").c_str());
         if (node->multiline) {
+            // EDIT does not tell of a text set on several lines, only of one put in it.
             std::wstring shown;
             for (wchar_t c : typed) { if (c == L'\n') shown += L'\r'; shown += c; }
-            typed = shown;
-        }
-        SetWindowTextW(node->inner, typed.c_str());
+            SendMessageW(node->inner, EM_SETSEL, 0, -1);
+            SendMessageW(node->inner, EM_REPLACESEL, FALSE, (LPARAM)shown.c_str());
+        } else SetWindowTextW(node->inner, typed.c_str());
         return "";
     }
     if (op == "scroll") {

@@ -43,6 +43,7 @@ using std::min;
 #include "../grid.h"
 #include "../image_color.h"
 #include "../spans.h"
+#include "../text_units.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
@@ -148,6 +149,11 @@ struct Node {
     bool on = false, spinning = false, cover = false, pixelated = false, styled = false;
     int sliderValue = 0, sliderMin = 0, sliderMax = 100;
     std::wstring text, label, placeholder;
+    // A text input's props 104 to 107 (host_field.inc), whether it shows its placeholder, and
+    // the selection the app was told.
+    int maxLength = 0, hintColor = 0;
+    bool readOnly = false, selecting = false, hintShown = false;
+    int toldStart = -1, toldEnd = -1;
     double reportedViewport = -1, reportedContent = -1;
     // A scroll (desktop_scroll.inc): its offset and its content's length in points, whether it
     // goes sideways, where it stops and whether it has no bar.
@@ -603,6 +609,7 @@ static void buffered(HWND hwnd, HDC hdc, F paint) {
 
 #include "../desktop_scroll.inc"
 #include "host_input.inc"
+#include "host_field.inc"
 #include "host_access.inc"
 #include "host_views.inc"
 #include "host_rich.inc"

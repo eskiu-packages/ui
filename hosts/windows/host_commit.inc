@@ -270,6 +270,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
                 // 57 to 64 accessibility, 65 to 72 a text input's editing (host_access.inc).
                 if (kind >= 57 && kind <= 64) applyAccessProp(node, kind, v);
                 else if (kind >= 65 && kind <= 72) applyInputProp(node, kind, v);
+                else if (kind >= 104 && kind <= 107) applyFieldProp(node, kind, v);
                 break;
         }
     } else if (op == 9) {
@@ -289,7 +290,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         }
         else if (kind == 2 && node->kind == 5 && node->inner) {
             node->placeholder = value;
-            SendMessageW(node->inner, EM_SETCUEBANNER, TRUE, (LPARAM)value.c_str());
+            applyPlaceholder(node);
         } else if (kind == 3 && node->kind == 7) loadImage(node, value);
     } else if (op == 3) {
         std::wstring value = wide(text);
