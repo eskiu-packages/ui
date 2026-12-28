@@ -16,6 +16,7 @@ export {startInput} from './input.mjs';
 import {scrollProp, layoutStops, moveTo, offsetOf, viewportOf, contentOf} from './scroll.mjs';
 import {textProp, showRuns} from './richtext.mjs';
 import {createUpdates} from './updates.mjs';
+import {createFetches} from './fetch.mjs';
 
 // Style.font: a font file loaded once as its own family, with the system font behind it while
 // it loads (or when it does not).
@@ -67,7 +68,21 @@ export function uiDispatch(app, id, generation, kind = 1, text = null, value = 0
   else if (kind === 20) app._ui_dispatch_long_press(id, generation);
   else if (kind === 14) app._ui_dispatch_value(id, generation, value);
   else if (kind === 17) app._ui_dispatch_pan(id, generation, value, extra, width, height, more);
-  else if (kind === 16) withStrings(app, [text, extra], (body, headers) => app._ui_dispatch_fetch(id, value, body, headers));
+  else if (kind === 16) {
+    const body = typeof text === 'string' ? new TextEncoder().encode(text) : text;
+    const pointer = app._malloc(body.length + 1);
+    app.HEAPU8.set(body, pointer);
+    app.HEAPU8[pointer + body.length] = 0;
+    try { withStrings(app, [extra], headers => app._ui_dispatch_fetch(id, value, pointer, body.length, headers)); }
+    finally { app._free(pointer); }
+  } else if (kind === 27) app._ui_dispatch_fetch_progress(id, value, extra, width);
+  // The bytes a fetch sends, taken from the core.
+  else if (kind === 28) {
+    const size = app._ui_request_body_size(id), pointer = app._ui_request_body(id);
+    const bytes = app.HEAPU8.slice(pointer, pointer + size);
+    app._free(pointer);
+    return bytes;
+  }
   else if (kind === 15) withStrings(app, [text], t => app._ui_dispatch_answer(id, t));
   else if (kind === 11) app._ui_dispatch_layout(id, generation, value, extra, width, height, more, rest);
   else if (kind === 10) withStrings(app, [text], t => app._ui_dispatch_route(t, value));
@@ -626,24 +641,8 @@ export function createHost(root, dispatch, views = {}) {
     } else if (c.command === 8) navigator.vibrate?.([10, 15, 25, 40, 20, 30, 40][Number(c.strings[0])] ?? 10);
     else if (c.command === 9) announce(c.strings[0]);
     else if (c.command === 11) { if (c.strings[0] === '1') splashHeld = splashElement() !== null; else hideSplash(); }
-    else if (c.command === 10) {
-      // A fetch through the browser; the answer comes back as an event.
-      const [url, method, headerText, body, timeout, hasBody, saveTo] = c.strings;
-      // The page has no files to save a body to (ui_cached_file is null on the web).
-      if (saveTo) { dispatch(c.request, 0, 16, 'no files on the web', 0, ''); return; }
-      const headers = {};
-      for (const line of headerText.split('\n')) {
-        const colon = line.indexOf(':');
-        if (colon > 0) headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
-      }
-      const options = {method, headers, body: hasBody === '1' ? body : undefined};
-      if (Number(timeout) > 0 && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) options.signal = AbortSignal.timeout(Number(timeout));
-      fetch(url, options).then(async response => {
-        const text = await response.text();
-        const names = [...response.headers].map(([name, value]) => `${name}: ${value}`).join('\n');
-        dispatch(c.request, 0, 16, text, response.status, names);
-      }, error => dispatch(c.request, 0, 16, String(error), 0, ''));
-    }
+    else if (c.command === 10) fetches.start(c.request, c.strings);
+    else if (c.command === 16) fetches.about(c.request, c.strings[0]);
     else if (c.command === 3) navigate(c.strings);
     else if (c.command === 12) update(c);
     // Once the commit is applied: the element may be new.
@@ -651,6 +650,9 @@ export function createHost(root, dispatch, views = {}) {
     else if (c.command === 15) moves.push(c.strings);
   }
   const update = createUpdates(dispatch, () => base());
+  const fetches = createFetches((request, status, body, headers) => dispatch(request, 0, 16, body, status, headers),
+    (request, receiving, done, total) => dispatch(request, 0, 27, null, receiving ? 1 : 0, done, total),
+    request => dispatch(request, 0, 28));
   // The page's URL follows the app's first Navigator: routes are paths under the page's
   // <base> ("/tasks/42" is BASE + "tasks/42"), and each history entry keeps its index in the
   // router's stack, which the browser's back and forward report.
