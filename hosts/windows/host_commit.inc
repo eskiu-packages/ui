@@ -452,6 +452,7 @@ static void relayout() {
     settleInput();
 }
 
+#include "host_fetch.inc"
 #include "host_requests.inc"
 
 // ---- reload under `ui serve` ----

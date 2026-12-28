@@ -52,6 +52,7 @@ using std::min;
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>

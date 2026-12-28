@@ -424,8 +424,9 @@ static Gdiplus::Bitmap *decodeImage(const std::vector<uint8_t> &bytes) {
     return bitmap;
 }
 
+struct FetchState;
 static bool httpGet(const std::wstring &url, const std::string &method, const std::string &headers, const std::string *body,
-                    int timeoutMs, int &status, std::vector<uint8_t> &out, std::string &responseHeaders, std::string &error);
+                    int timeoutMs, int &status, std::vector<uint8_t> &out, std::string &responseHeaders, std::string &error, FetchState *state = nullptr);
 
 static void imageReport(Node *node, bool loaded);
 static void imageLoaded(int id, Node *node, Gdiplus::Bitmap *bitmap) {
@@ -470,79 +471,6 @@ static void loadImage(Node *node, const std::wstring &source) {
     imageReport(node, bitmap != nullptr);
 }
 
-// ---- the network ----
-
-static bool httpGet(const std::wstring &url, const std::string &method, const std::string &headers, const std::string *body,
-                    int timeoutMs, int &status, std::vector<uint8_t> &out, std::string &responseHeaders, std::string &error) {
-    URL_COMPONENTS parts = {sizeof parts};
-    wchar_t host[256] = {}, path[4096] = {};
-    parts.lpszHostName = host;
-    parts.dwHostNameLength = 255;
-    parts.lpszUrlPath = path;
-    parts.dwUrlPathLength = 4095;
-    parts.dwExtraInfoLength = 1;
-    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts)) { error = "invalid URL"; return false; }
-    std::wstring target = path;
-    if (parts.lpszExtraInfo && parts.dwExtraInfoLength) target.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    HINTERNET session = WinHttpOpen(L"eskiu-ui", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) { error = "the network is not available"; return false; }
-    if (timeoutMs > 0) WinHttpSetTimeouts(session, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
-    HINTERNET connection = WinHttpConnect(session, host, parts.nPort, 0);
-    HINTERNET request = connection ? WinHttpOpenRequest(connection, wide(method.c_str()).c_str(), target.c_str(), nullptr,
-        WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
-    bool ok = false;
-    if (request) {
-        std::wstring extra = wide(headers.c_str());
-        // Each line ends in CR LF for WinHTTP; a line that already does is kept.
-        for (size_t at = 0; (at = extra.find(L'\n', at)) != std::wstring::npos; at += 2) {
-            if (at > 0 && extra[at - 1] == L'\r') { at -= 1; continue; }
-            extra.replace(at, 1, L"\r\n");
-        }
-        std::string sent = body ? *body : std::string();
-        ok = WinHttpSendRequest(request, extra.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : extra.c_str(), extra.empty() ? 0 : (DWORD)-1L,
-                                sent.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)sent.data(), (DWORD)sent.size(), (DWORD)sent.size(), 0) &&
-             WinHttpReceiveResponse(request, nullptr);
-        if (ok) {
-            DWORD code = 0, size = sizeof code;
-            WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &size, WINHTTP_NO_HEADER_INDEX);
-            status = (int)code;
-            DWORD length = 0;
-            WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, nullptr, &length, WINHTTP_NO_HEADER_INDEX);
-            if (length) {
-                std::wstring raw(length / sizeof(wchar_t), L'\0');
-                if (WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, &raw[0], &length, WINHTTP_NO_HEADER_INDEX)) {
-                    std::string all = narrow(raw.c_str());
-                    // The status line goes; each header on a line of its own.
-                    size_t first = all.find("\r\n");
-                    all = first == std::string::npos ? std::string() : all.substr(first + 2);
-                    for (size_t at; (at = all.find("\r\n")) != std::string::npos;) all.replace(at, 2, "\n");
-                    while (!all.empty() && all.back() == '\n' && all.size() > 1 && all[all.size() - 2] == '\n') all.pop_back();
-                    responseHeaders = all;
-                }
-            }
-            for (;;) {
-                DWORD available = 0;
-                if (!WinHttpQueryDataAvailable(request, &available) || available == 0) break;
-                size_t at = out.size();
-                out.resize(at + available);
-                DWORD got = 0;
-                if (!WinHttpReadData(request, out.data() + at, available, &got)) { ok = false; break; }
-                out.resize(at + got);
-            }
-        }
-        if (!ok) {
-            wchar_t message[256] = {};
-            DWORD code = GetLastError();
-            FormatMessageW(FORMAT_MESSAGE_FROM_HMODULE | FORMAT_MESSAGE_IGNORE_INSERTS, GetModuleHandleW(L"winhttp.dll"), code, 0, message, 255, nullptr);
-            error = message[0] ? narrow(message) : "the request failed (error " + std::to_string(code) + ")";
-            while (!error.empty() && (error.back() == '\n' || error.back() == '\r')) error.pop_back();
-        }
-        WinHttpCloseHandle(request);
-    } else error = "could not connect";
-    if (connection) WinHttpCloseHandle(connection);
-    WinHttpCloseHandle(session);
-    return ok;
-}
 
 // ---- screens ----
 

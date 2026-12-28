@@ -153,25 +153,9 @@ static void ui_host_command(int request, int command, int count, const char **st
         for (int i = 0; i < count && i < 8; i++) if (strings[i][0]) words[i] = wide(strings[i]);
         for (auto &entry : nodes) if (entry.second->role == 18) applyAccessRole(entry.second);
     } else if (command == 10 && count >= 6) {
-        std::wstring url = wide(strings[0]);
-        std::string method = strings[1], headers = strings[2], body = strings[3];
-        bool hasBody = strings[5][0] == '1';
-        int timeout = atoi(strings[4]);
-        std::string saveTo = count >= 7 ? strings[6] : "";
-        std::thread([request, url, method, headers, body, hasBody, timeout, saveTo]() {
-            int status = 0;
-            std::vector<uint8_t> bytes;
-            std::string responseHeaders, error;
-            bool ok = httpGet(url, method, headers, hasBody ? &body : nullptr, timeout, status, bytes, responseHeaders, error);
-            std::string text;
-            if (!ok) status = 0, text = error;
-            else if (!saveTo.empty() && status >= 200 && status < 300) {
-                FILE *file = _wfopen(wide(saveTo.c_str()).c_str(), L"wb");
-                if (!file || fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size()) status = 0, text = "could not write " + saveTo;
-                if (file) fclose(file);
-            } else text.assign(bytes.begin(), bytes.end());
-            onMain([request, status, text, responseHeaders]() { ui_dispatch_fetch(request, status, text.c_str(), responseHeaders.c_str()); });
-        }).detach();
+        startFetch(request, count, strings);
+    } else if (command == 16 && count >= 1) {
+        aboutFetch(request, strings[0]);
     }
 }
 
