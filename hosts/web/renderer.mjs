@@ -17,6 +17,7 @@ import {scrollProp, layoutStops, moveTo, offsetOf, viewportOf, contentOf} from '
 import {textProp, showRuns} from './richtext.mjs';
 import {createUpdates} from './updates.mjs';
 import {createFetches} from './fetch.mjs';
+import {FIELD_CSS, fieldProp, setValue, select, watchSelection} from './field.mjs';
 
 // Style.font: a font file loaded once as its own family, with the system font behind it while
 // it loads (or when it does not).
@@ -59,6 +60,7 @@ export function uiDispatch(app, id, generation, kind = 1, text = null, value = 0
   else if (kind === 2) withStrings(app, [text], t => app._ui_dispatch_text(id, generation, t));
   else if (kind === 21) withStrings(app, [text], t => app._ui_dispatch_submit(id, generation, t));
   else if (kind === 26) withStrings(app, [text], t => app._ui_dispatch_link(id, generation, t));
+  else if (kind === 29) app._ui_dispatch_selection(id, generation, value, extra);
   else if (kind === 22) app._ui_dispatch_image(id, generation, value);
   else if (kind === 3) app._ui_dispatch_focus(id, generation, value);
   else if (kind === 4) app._ui_dispatch_toggle(id, generation, value);
@@ -116,7 +118,7 @@ const SPINNER_CSS = '[data-ui-id] { position: relative; } textarea[data-ui-id] {
   '.ui-alert { border: 0; border-radius: 12px; padding: 1rem 1.25rem; min-width: 16rem; font: inherit; }' +
   '.ui-alert p { margin: .5rem 0 1rem; } .ui-alert div { display: flex; gap: .5rem; justify-content: flex-end; }' +
   // An image that failed (watchImage) is drawn as a transparent pixel: only its background shows.
-  'img[data-ui-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"); }';
+  'img[data-ui-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"); }' + FIELD_CSS;
 
 // An RGBA color (0: the platform's default) as CSS.
 function cssColor(value) {
@@ -154,6 +156,8 @@ export function createHost(root, dispatch, views = {}) {
   const reveals = [];
   // The scrolls this commit moves (command 15).
   const moves = [];
+  // The selections it asks for (command 17).
+  const picks = [];
   // The input the app focused in this commit (prop 3).
   let wantsFocus = 0;
   // A native view's instance by node id.
@@ -334,6 +338,7 @@ export function createHost(root, dispatch, views = {}) {
     if (input && kindOf(input) === 5) dispatch(...ids(input), 2, input.value);
     if (input && kindOf(input) === 15) dispatch(...ids(input), 14, null, Number(input.value));
   });
+  watchSelection((node, start, end) => { if (root.contains(node)) dispatch(...ids(node), 29, null, start, end); });
   root.addEventListener('change', event => {
     const input = listening(event, 'input[data-ui-id]');
     if (input && kindOf(input) === 9) dispatch(...ids(input), 4, null, input.checked ? 1 : 0);
@@ -424,7 +429,7 @@ export function createHost(root, dispatch, views = {}) {
     const container = CONTAINERS.has(kindOf(node));
     const px = v => v ? `${v}px` : '';
     const s = node.style;
-    if (styleProp(node, code, value) || textProp(node, code, value) || scrollProp(node, code, value) || ring.prop(node, code, value, cssColor)) return;
+    if (styleProp(node, code, value) || textProp(node, code, value) || scrollProp(node, code, value) || fieldProp(node, code, value, cssColor) || ring.prop(node, code, value, cssColor)) return;
     switch (code) {
       case 1: if (container) s.gap = `${value}px`; break;
       case 2: case 73: case 74: case 75: case 76:
@@ -648,6 +653,7 @@ export function createHost(root, dispatch, views = {}) {
     // Once the commit is applied: the element may be new.
     else if (c.command === 14) reveals.push(c.strings);
     else if (c.command === 15) moves.push(c.strings);
+    else if (c.command === 17) picks.push(c.strings);
   }
   const update = createUpdates(dispatch, () => base());
   const fetches = createFetches((request, status, body, headers) => dispatch(request, 0, 16, body, status, headers),
@@ -743,7 +749,7 @@ export function createHost(root, dispatch, views = {}) {
         if (!node && m.op === 6 && m.id === rootId) { rootId = undefined; continue; }
         if (!node) throw new Error(`unknown node ${m.id}`);
         if (m.op === 2) prop(node, m.kind, m.before);
-        else if (m.op === 3 && kindOf(node) === 5) { if (node.value !== m.text) node.value = m.text; }
+        else if (m.op === 3 && kindOf(node) === 5) setValue(node, m.text);
         else if (m.op === 3) { if (node.textContent !== m.text) node.textContent = m.text; }
         else if (m.op === 9 && m.kind === 4) mountNative(node, m.text);
         else if (m.op === 11) natives.get(m.id)?.set?.(m.name, m.text);
@@ -785,6 +791,7 @@ export function createHost(root, dispatch, views = {}) {
       if ((modals.length || trap.active) && typeof document.body !== 'undefined') trap.update(modals);
       if (wantsFocus) { nodes.get(wantsFocus)?.focus(); wantsFocus = 0; }
       for (const [id, margin] of reveals.splice(0)) reveal(nodes.get(Number(id)), Number(margin));
+      for (const [id, from, to] of picks.splice(0)) select(nodes.get(Number(id)), Number(from), Number(to));
       for (const [id, to, animated] of moves.splice(0)) {
         const node = nodes.get(Number(id));
         if (node) moveTo(node, Number(to), animated === '1');
