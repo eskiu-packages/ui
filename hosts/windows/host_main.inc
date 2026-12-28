@@ -162,8 +162,8 @@ static std::string driverCarry(const std::string &d) {
     }
     if (op == "scroll") {
         if (node->kind != 6) return "error: not a scroll view";
-        scrollTo(node, node->scrollY + driverNumber(d, "dy"), true);
-        return std::to_string((int)std::lround(node->scrollY));
+        scrollTo(node, node->scrolled + driverNumber(d, "dy"), true);
+        return std::to_string((int)std::lround(node->scrolled));
     }
     return "error: the Windows host does not know " + op;
 }

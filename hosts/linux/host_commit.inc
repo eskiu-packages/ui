@@ -241,7 +241,7 @@ static void applyProp(Node *node, int code, int value) {
     case 29: YGNodeStyleSetAspectRatio(yoga, value ? value / 1000.0f : YGUndefined); break;
     default:
         // 57 to 64 accessibility, 65 to 72 a text input's editing (host_access.inc).
-        if (ringProp(node, code, value)) break;
+        if (ringProp(node, code, value) || scrollProp(node, code, value)) break;
         if (code >= 57 && code <= 64) applyAccessProp(node, code, value);
         else if (code >= 65 && code <= 72) applyInputProp(node, code, value);
         break;
@@ -534,6 +534,8 @@ static void ui_host_command(int request, int command, int count, const char **st
         gtk_root_set_focus(GTK_ROOT(window), nullptr);
     } else if (command == 14 && count >= 2) {
         wantReveal(atoi(strings[0]), atoi(strings[1]));
+    } else if (command == 15 && count >= 3) {
+        wantScroll(atoi(strings[0]), atoi(strings[1]), strings[2][0] == '1');
     } else if (command == 5 && count >= 2) {
         std::string text = strings[0];
         if (strings[1][0]) text += text.empty() ? strings[1] : std::string(" ") + strings[1];

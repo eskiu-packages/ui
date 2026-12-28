@@ -132,35 +132,46 @@ static LRESULT CALLBACK scrollProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         case WM_PRINTCLIENT:
             if (node) { RECT r; GetClientRect(hwnd, &r); FillRect((HDC)wParam, &r, brushOf(ownBackdrop(node))); }
             return 0;
+        // The wheel that goes its way, or the vertical one with Shift down; the rest is its
+        // parent's (DefWindowProc).
+        case WM_MOUSEHWHEEL:
         case WM_MOUSEWHEEL: {
             if (!node) break;
-            wheelAtTop(node, GET_WHEEL_DELTA_WPARAM(wParam));
-            if (scrollMost(node) <= 0) break;
+            int turned = GET_WHEEL_DELTA_WPARAM(wParam);
+            bool across = msg == WM_MOUSEHWHEEL || (GET_KEYSTATE_WPARAM(wParam) & MK_SHIFT);
+            if (!across && !node->sideways) wheelAtTop(node, turned);
+            if (across != node->sideways || scrollMost(node) <= 0) break;
             UINT lines = 3;
             SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
-            double delta = -(double)GET_WHEEL_DELTA_WPARAM(wParam) / WHEEL_DELTA * (lines == WHEEL_PAGESCROLL ? node->h : lines * 16.0);
-            scrollTo(node, node->scrollY + delta, true);
+            double delta = -(double)turned / WHEEL_DELTA * (lines == WHEEL_PAGESCROLL ? scrollView(node) : lines * 16.0);
+            if (msg == WM_MOUSEHWHEEL) delta = -delta;
+            scrollTo(node, node->scrolled + (scrollFromRight(node) ? -delta : delta), true);
             return 0;
         }
+        case WM_HSCROLL:
         case WM_VSCROLL: {
-            if (!node) break;
+            if (!node || node->sideways != (msg == WM_HSCROLL)) break;
             SCROLLINFO info = {sizeof info, SIF_ALL};
-            GetScrollInfo(hwnd, SB_VERT, &info);
-            double y = node->scrollY, line = 40, page = node->h * 0.9;
+            GetScrollInfo(hwnd, scrollBar(node), &info);
+            double at = scrollPlace(node), line = 40, page = scrollView(node) * 0.9;
             switch (LOWORD(wParam)) {
-                case SB_LINEUP: y -= line; break;
-                case SB_LINEDOWN: y += line; break;
-                case SB_PAGEUP: y -= page; break;
-                case SB_PAGEDOWN: y += page; break;
-                case SB_TOP: y = 0; break;
-                case SB_BOTTOM: y = scrollMost(node); break;
+                case SB_LINEUP: at -= line; break;
+                case SB_LINEDOWN: at += line; break;
+                case SB_PAGEUP: at -= page; break;
+                case SB_PAGEDOWN: at += page; break;
+                case SB_TOP: at = 0; break;
+                case SB_BOTTOM: at = scrollMost(node); break;
                 case SB_THUMBTRACK:
-                case SB_THUMBPOSITION: y = info.nTrackPos / scale; break;
+                case SB_THUMBPOSITION: at = info.nTrackPos / scale; break;
                 default: return 0;
             }
-            scrollTo(node, y, true);
+            scrollTo(node, scrollFromRight(node) ? scrollMost(node) - at : at, true);
             return 0;
         }
+        case WM_TIMER:
+            if (wParam != kStopTimer) break;
+            if (!node || scrollStop(node)) KillTimer(hwnd, kStopTimer);
+            return 0;
         case WM_NCHITTEST: {
             LRESULT hit = DefWindowProcW(hwnd, msg, wParam, lParam);
             return hit == HTNOWHERE ? HTCLIENT : hit;

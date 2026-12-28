@@ -71,6 +71,8 @@ static const UINT WM_UI_RUN = WM_APP + 2;
 static const UINT WM_UI_GLASS = WM_APP + 3;
 // Timer ids: the core's timers are kTimerBase + token.
 static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5, kCaretTimer = 6, kPadTimer = 7;
+// On a scroll's own window: it stands still (kStopTimer, desktop_scroll.inc).
+static const UINT_PTR kStopTimer = 1;
 static const UINT_PTR kTimerBase = 0x10000;
 // Menu commands.
 enum { kCmdClose = 100, kCmdUndo, kCmdCut, kCmdCopy, kCmdPaste, kCmdSelectAll, kCmdBack, kCmdAbout, kCmdRefresh };
@@ -144,8 +146,12 @@ struct Node {
     bool on = false, spinning = false, cover = false, pixelated = false, styled = false;
     int sliderValue = 0, sliderMin = 0, sliderMax = 100;
     std::wstring text, label, placeholder;
-    // A scroll: its offset and viewport in points, the document's height.
-    double scrollY = 0, documentHeight = 0, reportedViewport = -1;
+    double reportedViewport = -1, reportedContent = -1;
+    // A scroll (desktop_scroll.inc): its offset and its content's length in points, whether it
+    // goes sideways, where it stops and whether it has no bar.
+    double scrolled = 0, contentLength = 0;
+    bool sideways = false, hidesBar = false;
+    int snap = 0;
     // A screen: whether it was ever on top, and whether it is active.
     bool wasActive = false, active = true, leaving = false;
     // An image.
@@ -588,6 +594,7 @@ static void buffered(HWND hwnd, HDC hdc, F paint) {
     DeleteDC(memory);
 }
 
+#include "../desktop_scroll.inc"
 #include "host_input.inc"
 #include "host_access.inc"
 #include "host_views.inc"

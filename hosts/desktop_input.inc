@@ -70,26 +70,47 @@ static void revealWanted(void) {
     double x, y;
     if (!navPoint(node, x, y)) return;
     double top = y - revealMargin, bottom = y + node->h + revealMargin;
+    double left = x - revealMargin, right = x + node->w + revealMargin;
     // Each scroll around it moves as little as it takes; the ones outside see it where the ones
     // inside leave it.
     for (Node *up = navParent(node); up; up = navParent(up)) {
         double ux, uy;
         if (up->kind != 6 || !navPoint(up, ux, uy)) continue;
-        double above = top - uy, below = bottom - (uy + up->h);
-        double want = above < 0 || (below > 0 && bottom - top > up->h) ? above : std::max(below, 0.0);
-        double from = navScrolled(up), to = std::max(0.0, std::min(navScrollMost(up), from + want));
+        double before = up->sideways ? left - ux : top - uy;
+        double after = up->sideways ? right - (ux + up->w) : bottom - (uy + up->h);
+        double length = up->sideways ? right - left : bottom - top;
+        double want = before < 0 || (after > 0 && length > scrollView(up)) ? before : std::max(after, 0.0);
+        // The offset counts from the right in a sideways scroll laid out right to left.
+        double sign = scrollFromRight(up) ? -1 : 1, from = up->scrolled;
+        double to = std::max(0.0, std::min(scrollMost(up), from + sign * want));
         if (to == from) continue;
         navScroll(up, to);
-        top -= to - from;
-        bottom -= to - from;
+        double by = (to - from) * sign;
+        if (up->sideways) left -= by, right -= by; else top -= by, bottom -= by;
     }
 }
 
-// A reload starts without either.
-static void forgetInput(void) { ringId = revealId = 0; }
+// Command 15: the scrolls to move, until the commit is laid out.
+struct ScrollWant { int id, to; bool animated; };
+static std::vector<ScrollWant> scrollWants;
+static void wantScroll(int id, int to, bool animated) { scrollWants.push_back({id, to, animated}); }
+static void scrollWanted(void) {
+    std::vector<ScrollWant> wants;
+    wants.swap(scrollWants);
+    for (const ScrollWant &want : wants) {
+        auto found = nodes.find(want.id);
+        if (found == nodes.end() || found->second->kind != 6) continue;
+        double to = std::max(0.0, std::min(scrollMost(found->second), (double)want.to));
+        if (want.animated) navScroll(found->second, to); else scrollJump(found->second, to);
+    }
+}
+
+// A reload starts without any of it.
+static void forgetInput(void) { ringId = revealId = 0; scrollWants.clear(); }
 
 // What the navigation draws of a commit, once it is laid out.
 static void settleInput(void) {
+    if (!scrollWants.empty()) scrollWanted();
     if (revealId) revealWanted();
     placeRing();
     if (ringNode()) sayRing();

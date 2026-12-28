@@ -221,7 +221,7 @@ static bool styleProp(Node *node, int code, int value) {
         if (node->kind == 3 && node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE);
         return true;
     }
-    if (ringProp(node, code, value)) return true;
+    if (ringProp(node, code, value) || scrollProp(node, code, value)) return true;
     switch (code) {
     case 81:
         node->textAlign = value;
@@ -278,7 +278,7 @@ static void pullRefresh(Node *node) {
 }
 
 static void wheelAtTop(Node *node, int delta) {
-    if (!node->refreshable || node->refreshing || node->scrollY > 0 || delta <= 0) { node->pulled = 0; return; }
+    if (!node->refreshable || node->refreshing || node->scrolled > 0 || delta <= 0) { node->pulled = 0; return; }
     double now = nowMs();
     if (now - node->pullAt > 1000) node->pulled = 0;
     node->pullAt = now;

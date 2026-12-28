@@ -11,13 +11,11 @@ static void navWindow(double &w, double &h) {
     w = client.right / scale;
     h = client.bottom / scale;
 }
-static double navScrolled(Node *node) { return node->scrollY; }
-static double navScrollMost(Node *node) { return scrollMost(node); }
 static void navScroll(Node *node, double to) {
     BOOL moves = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0);
     if (clockOwned || !moves) scrollTo(node, to, true);
-    else animate(node, 9, node->scrollY, to, nullptr, 200, 1);
+    else animate(node, 9, node->scrolled, to, nullptr, 200, 1);
 }
 static void navSay(const std::string &label) { announce(wide(label.c_str())); }
 

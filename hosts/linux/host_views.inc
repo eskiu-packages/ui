@@ -182,9 +182,6 @@ static void slideScreens(void) {
 
 // ---- layout ----
 
-// A scroll's offset, in points.
-static double scrollOffset(Node *node) { return node->adjustment ? gtk_adjustment_get_value(node->adjustment) : 0; }
-
 // The node's top left from the window's, through its Yoga parents and their scrolls.
 static void windowPoint(Node *node, double &x, double &y) {
     x = node->x; y = node->y;
@@ -193,7 +190,7 @@ static void windowPoint(Node *node, double &x, double &y) {
         Node *owner = (Node *)YGNodeGetContext(up);
         if (!owner) break;
         x += owner->x; y += owner->y;
-        if (owner->kind == 6) y -= scrollOffset(owner);
+        scrolledPoint(owner, x, y);
         up = YGNodeGetParent(up);
     }
 }
@@ -213,11 +210,12 @@ static void reportLayout(Node *node, bool force) {
 static void place(YGNodeRef yoga) {
     Node *owner = (Node *)YGNodeGetContext(yoga);
     bool moved = false;
+    const double shift = owner && owner->sideways ? ui_scroll_size(yoga, true, ui_layout_rtl()).shift : 0;
     for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
         YGNodeRef child = YGNodeGetChild(yoga, i);
         if (YGNodeStyleGetDisplay(child) == YGDisplayNone) continue;
         Node *node = (Node *)YGNodeGetContext(child);
-        double x = YGNodeLayoutGetLeft(child), y = YGNodeLayoutGetTop(child), w = YGNodeLayoutGetWidth(child), h = YGNodeLayoutGetHeight(child);
+        double x = YGNodeLayoutGetLeft(child) + shift, y = YGNodeLayoutGetTop(child), w = YGNodeLayoutGetWidth(child), h = YGNodeLayoutGetHeight(child);
         if (x != node->x || y != node->y || w != node->w || h != node->h) {
             moveTo(node, x, y, w, h);
             moved = true;
@@ -230,30 +228,23 @@ static void place(YGNodeRef yoga) {
         GtkWidget *container = owner->document ? owner->document : owner->box;
         if (container) gtk_widget_queue_allocate(container);
     }
-    // A scroll's document is as tall as its lowest child.
     if (owner && owner->kind == 6 && owner->document) {
-        double bottom = 0;
-        for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
-            YGNodeRef child = YGNodeGetChild(yoga, i);
-            bottom = std::max(bottom, (double)(YGNodeLayoutGetTop(child) + YGNodeLayoutGetHeight(child)));
-        }
-        double viewport = YGNodeLayoutGetHeight(yoga);
+        UiScrollSize size = ui_scroll_size(yoga, owner->sideways, ui_layout_rtl());
         UiBox *document = UI_BOX(owner->document);
-        int docW = (int)std::lround(YGNodeLayoutGetWidth(yoga));
-        int docH = (int)std::ceil(std::max(viewport, bottom + YGNodeLayoutGetPadding(yoga, YGEdgeBottom)));
-        if (docW != document->docWidth || docH != document->docHeight) {
+        int docW = (int)std::ceil(size.width), docH = (int)std::ceil(size.height);
+        double length = owner->sideways ? docW : docH, viewport = scrollView(owner);
+        bool resized = docW != document->docWidth || docH != document->docHeight;
+        if (resized || viewport != gtk_adjustment_get_page_size(owner->adjustment)) {
             document->docWidth = docW;
             document->docHeight = docH;
-            gtk_widget_queue_resize(owner->document);
+            if (resized) gtk_widget_queue_resize(owner->document);
             // The range now, before GTK's next layout, so a scroll right after it goes as far.
-            GtkAdjustment *a = owner->adjustment;
-            gtk_adjustment_configure(a, std::min(gtk_adjustment_get_value(a), std::max(0.0, docH - viewport)), 0, docH,
-                                     gtk_adjustment_get_step_increment(a), viewport * 0.9, viewport);
+            owner->contentLength = length;
+            owner->scrolled = std::min(owner->scrolled, scrollMost(owner));
+            gtk_adjustment_configure(owner->adjustment, scrollPlace(owner), 0, length,
+                                     gtk_adjustment_get_step_increment(owner->adjustment), viewport * 0.9, viewport);
         }
-        if (owner->listening && viewport != owner->reportedViewport) {
-            owner->reportedViewport = viewport;
-            ui_dispatch_scroll(owner->id, owner->generation, (int)std::lround(scrollOffset(owner)), (int)std::lround(viewport));
-        }
+        scrollLaid(owner);
     }
 }
 
@@ -332,13 +323,23 @@ static void onFocus(GtkEventControllerFocus *controller, gpointer focused) {
     if (live(node)) ui_dispatch_focus(node->id, node->generation, GPOINTER_TO_INT(focused));
 }
 
+static gboolean onScrollStill(gpointer data) {
+    Node *node = (Node *)data;
+    if (live(node) && !scrollStop(node)) return G_SOURCE_CONTINUE;
+    node->stopTimer = 0;
+    return G_SOURCE_REMOVE;
+}
+
 static void onScroll(GtkAdjustment *adjustment, gpointer data) {
     Node *node = (Node *)data;
+    double value = gtk_adjustment_get_value(adjustment);
+    node->scrolled = std::max(0.0, scrollFromRight(node) ? gtk_adjustment_get_upper(adjustment) - gtk_adjustment_get_page_size(adjustment) - value : value);
     reportWindows();
-    if (!live(node) || !node->listening) return;
-    node->reportedViewport = gtk_adjustment_get_page_size(adjustment);
-    ui_dispatch_scroll(node->id, node->generation, (int)std::lround(gtk_adjustment_get_value(adjustment)),
-                       (int)std::lround(node->h));
+    if (!live(node)) return;
+    scrollReport(node);
+    if (!node->snap) return;
+    if (node->stopTimer) g_source_remove(node->stopTimer);
+    node->stopTimer = g_timeout_add(kScrollStill, onScrollStill, node);
 }
 
 // A pressable dims while held; a release inside it presses it. Its text and rows press it

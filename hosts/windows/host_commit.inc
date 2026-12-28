@@ -344,7 +344,7 @@ static bool frameOf(Node *node, double &x, double &y) {
     for (Node *up = parentNode(node); up; up = parentNode(up)) {
         x += up->x;
         y += up->y;
-        if (up->kind == 6) y -= up->scrollY;
+        scrolledPoint(up, x, y);
     }
     YGNodeRef top = node->yoga;
     while (YGNodeGetParent(top)) top = YGNodeGetParent(top);
@@ -355,11 +355,12 @@ static bool frameOf(Node *node, double &x, double &y) {
 
 static void place(YGNodeRef yoga) {
     Node *owner = (Node *)YGNodeGetContext(yoga);
+    const float shift = owner && owner->sideways ? ui_scroll_size(yoga, true, ui_layout_rtl()).shift : 0;
     for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
         YGNodeRef child = YGNodeGetChild(yoga, i);
         Node *node = (Node *)YGNodeGetContext(child);
         if (YGNodeStyleGetDisplay(child) == YGDisplayNone) continue;
-        moveFrame(node, YGNodeLayoutGetLeft(child), YGNodeLayoutGetTop(child), YGNodeLayoutGetWidth(child), YGNodeLayoutGetHeight(child));
+        moveFrame(node, YGNodeLayoutGetLeft(child) + shift, YGNodeLayoutGetTop(child), YGNodeLayoutGetWidth(child), YGNodeLayoutGetHeight(child));
         placeWindow(node);
         placeRefreshSpinner(node);
         if (node->clip) applyClip(node);
@@ -395,20 +396,11 @@ static void place(YGNodeRef yoga) {
         }
         place(child);
     }
-    // A scroll's document is as tall as its lowest child.
     if (owner && owner->kind == 6) {
-        double bottom = 0;
-        for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
-            YGNodeRef child = YGNodeGetChild(yoga, i);
-            bottom = std::max(bottom, (double)(YGNodeLayoutGetTop(child) + YGNodeLayoutGetHeight(child)));
-        }
-        owner->documentHeight = std::max((double)YGNodeLayoutGetHeight(yoga), bottom + YGNodeLayoutGetPadding(yoga, YGEdgeBottom));
-        scrollTo(owner, owner->scrollY, false);
-        double viewport = YGNodeLayoutGetHeight(yoga);
-        if (owner->listening && viewport != owner->reportedViewport) {
-            owner->reportedViewport = viewport;
-            ui_dispatch_scroll(owner->id, owner->generation, (int)std::lround(owner->scrollY), (int)std::lround(viewport));
-        }
+        UiScrollSize size = ui_scroll_size(yoga, owner->sideways, ui_layout_rtl());
+        owner->contentLength = owner->sideways ? size.width : size.height;
+        scrollTo(owner, owner->scrolled, false);
+        scrollLaid(owner);
     }
 }
 
@@ -430,6 +422,7 @@ static void reportWindows() {
 
 static void settleInput(void);
 static void wantReveal(int id, int margin);
+static void wantScroll(int id, int to, bool animated);
 static void forgetInput(void);
 static void reportPads(void);
 static void relayout() {

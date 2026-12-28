@@ -15,10 +15,30 @@ static bool navPoint(Node *node, double &x, double &y) {
     return false;
 }
 static void navWindow(double &w, double &h) { w = stageWidth; h = stageHeight; }
-static double navScrolled(Node *node) { return scrollOffset(node); }
-static double navScrollMost(Node *node) {
+// At `to` points from its start.
+static void scrollJump(Node *node, double to) {
     GtkAdjustment *a = node->adjustment;
-    return a ? gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a) : 0;
+    gtk_adjustment_set_value(a, scrollFromRight(node) ? gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a) - to : to);
+}
+static void scrollTurned(Node *node) {
+    GtkScrolledWindow *scroll = GTK_SCROLLED_WINDOW(node->content);
+    GtkPolicyType bar = node->hidesBar ? GTK_POLICY_EXTERNAL : GTK_POLICY_AUTOMATIC;
+    gtk_scrolled_window_set_policy(scroll, node->sideways ? bar : GTK_POLICY_NEVER, node->sideways ? GTK_POLICY_NEVER : bar);
+    GtkAdjustment *way = node->sideways ? gtk_scrolled_window_get_hadjustment(scroll) : gtk_scrolled_window_get_vadjustment(scroll);
+    if (way == node->adjustment) return;
+    g_signal_handlers_disconnect_by_func(node->adjustment, (gpointer)onScroll, node);
+    node->adjustment = way;
+    g_signal_connect(way, "value-changed", G_CALLBACK(onScroll), node);
+}
+static bool scrollHeld(void) {
+    if (clockFrozen) return true;
+    // A button down on its bar, or a finger on it.
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+    GdkSeat *seat = gdk_display_get_default_seat(gtk_widget_get_display(GTK_WIDGET(window)));
+    GdkDevice *pointer = seat ? gdk_seat_get_pointer(seat) : nullptr;
+    GdkModifierType state = (GdkModifierType)0;
+    if (surface && pointer) gdk_surface_get_device_position(surface, pointer, nullptr, nullptr, &state);
+    return state & GDK_BUTTON1_MASK;
 }
 
 // Scrolls on their way to show an element, by node id: from, to and when they started.
@@ -30,7 +50,7 @@ static gboolean onScrollMoves(gpointer) {
         ScrollMove move = at->second;
         double p = std::min(1.0, (monotonic() - move.start) / 0.2);
         if (found == nodes.end() || !found->second->adjustment) { at = scrollMoves.erase(at); continue; }
-        gtk_adjustment_set_value(found->second->adjustment, move.from + (move.to - move.from) * ease(1, p));
+        scrollJump(found->second, move.from + (move.to - move.from) * ease(1, p));
         if (p >= 1) at = scrollMoves.erase(at); else ++at;
     }
     return scrollMoves.empty() ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
@@ -38,9 +58,9 @@ static gboolean onScrollMoves(gpointer) {
 static void navScroll(Node *node, double to) {
     gboolean animate = TRUE;
     g_object_get(gtk_settings_get_default(), "gtk-enable-animations", &animate, nullptr);
-    if (!animate || clockFrozen) { scrollMoves.erase(node->id); gtk_adjustment_set_value(node->adjustment, to); return; }
+    if (!animate || clockFrozen) { scrollMoves.erase(node->id); scrollJump(node, to); return; }
     if (scrollMoves.empty()) g_timeout_add(16, onScrollMoves, nullptr);
-    scrollMoves[node->id] = {scrollOffset(node), to, monotonic()};
+    scrollMoves[node->id] = {node->scrolled, to, monotonic()};
 }
 static void navSay(const std::string &label) { announce(label.c_str()); }
 

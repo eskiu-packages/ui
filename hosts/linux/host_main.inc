@@ -331,7 +331,8 @@ static void driverClock(bool owned, double now, bool settle) {
 static void allocateNow(void) {
     GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
     int width = surface ? gdk_surface_get_width(surface) : 0, height = surface ? gdk_surface_get_height(surface) : 0;
-    if (width <= 0 || height <= 0) gtk_window_get_default_size(GTK_WINDOW(window), &width, &height);
+    // 1x1 until the window's first layout.
+    if (width <= 1 || height <= 1) gtk_window_get_default_size(GTK_WINDOW(window), &width, &height);
     gtk_widget_allocate(window, width, height, -1, nullptr);
 }
 
@@ -445,11 +446,8 @@ static std::string driverCarry(const std::string &d) {
     }
     if (op == "scroll") {
         if (node->kind != 6 || !node->adjustment) return "error: not a scroll view";
-        GtkAdjustment *a = node->adjustment;
-        double most = std::max(0.0, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a));
-        double y = std::min(most, std::max(0.0, gtk_adjustment_get_value(a) + driverNumber(d, "dy")));
-        gtk_adjustment_set_value(a, y);
-        return std::to_string((int)std::lround(y));
+        scrollJump(node, std::min(scrollMost(node), std::max(0.0, node->scrolled + driverNumber(d, "dy"))));
+        return std::to_string((int)std::lround(node->scrolled));
     }
     return "error: the Linux host does not know " + op;
 }

@@ -97,7 +97,13 @@ struct Node {
     bool wasActive = false, slideIn = false, active = true;
     double slide = 0, hideAt = -1;
     int sliderValue = 0;
-    double reportedViewport = -1;
+    double reportedViewport = -1, reportedContent = -1;
+    // A scroll (desktop_scroll.inc): its offset and its content's length in points, whether it
+    // goes sideways, where it stops and whether it has no bar.
+    double scrolled = 0, contentLength = 0;
+    bool sideways = false, hidesBar = false;
+    int snap = 0;
+    guint stopTimer = 0;
     bool reported = false;
     int reportedFrame[4] = {}, reportedWindow[2] = {};
     // An image: its texture, cover or fit, pixelated, and its hue and saturation.
@@ -133,6 +139,7 @@ static void release(Node *node) {
     if (--node->refs > 0) return;
     if (node->texture) g_object_unref(node->texture);
     dropBackdrop(node);
+    if (node->stopTimer) g_source_remove(node->stopTimer);
     delete node;
 }
 
@@ -338,7 +345,9 @@ static void ui_box_dispose(GObject *object) {
 static void ui_box_measure(GtkWidget *widget, GtkOrientation orientation, int, int *minimum, int *natural, int *, int *) {
     UiBox *self = UI_BOX(widget);
     int size = self->role == kBoxDocument ? (orientation == GTK_ORIENTATION_HORIZONTAL ? self->docWidth : self->docHeight) : 0;
-    *minimum = self->role == kBoxDocument && orientation == GTK_ORIENTATION_VERTICAL ? size : 0;
+    // A scroll goes as far as its document's minimum along its way.
+    bool sideways = self->node && self->node->sideways;
+    *minimum = orientation == (sideways ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL) ? size : 0;
     *natural = size;
 }
 
@@ -507,6 +516,7 @@ static GtkWidget *newBox(GtkAccessibleRole role, int kind, Node *node) {
 // An edge offset that is not set (kUnset in src/core/state.esk).
 static const int kUnset = -1000000;
 
+#include "../desktop_scroll.inc"
 #include "host_views.inc"
 #include "host_props.inc"
 #include "host_access.inc"

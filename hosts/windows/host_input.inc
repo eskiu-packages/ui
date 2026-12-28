@@ -412,32 +412,39 @@ static void updateHover() {
 // ---- scrolling ----
 
 static void reportWindows();
-static double scrollMost(Node *node) { return std::max(0.0, node->documentHeight - node->h); }
+static int scrollBar(Node *node) { return node->sideways ? SB_HORZ : SB_VERT; }
 
-static void scrollTo(Node *node, double y, bool report) {
-    y = std::min(scrollMost(node), std::max(0.0, y));
-    node->scrollY = y;
+static void scrollTo(Node *node, double to, bool report) {
+    to = std::min(scrollMost(node), std::max(0.0, to));
+    node->scrolled = to;
+    int place = px(scrollPlace(node)), length = px(node->contentLength);
     if (node->inner) {
         RECT r;
         GetClientRect(node->hwnd, &r);
-        SetWindowPos(node->inner, nullptr, 0, -px(y), r.right, std::max((int)r.bottom, px(node->documentHeight)),
-                     SWP_NOZORDER | SWP_NOACTIVATE);
+        if (node->sideways) SetWindowPos(node->inner, nullptr, -place, 0, std::max((int)r.right, length), r.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+        else SetWindowPos(node->inner, nullptr, 0, -place, r.right, std::max((int)r.bottom, length), SWP_NOZORDER | SWP_NOACTIVATE);
     }
     SCROLLINFO info = {sizeof info, SIF_ALL | SIF_DISABLENOSCROLL};
     info.nMin = 0;
-    info.nMax = std::max(0, px(node->documentHeight) - 1);
-    info.nPage = (UINT)std::max(0, px(node->h));
-    info.nPos = px(y);
-    SetScrollInfo(node->hwnd, SB_VERT, &info, TRUE);
+    info.nMax = std::max(0, length - 1);
+    info.nPage = (UINT)std::max(0, px(scrollView(node)));
+    info.nPos = place;
+    SetScrollInfo(node->hwnd, scrollBar(node), &info, TRUE);
     refreshBlurs();
     glassDirty(node->hwnd);
     glassLater();
-    ShowScrollBar(node->hwnd, SB_VERT, node->documentHeight > node->h + 0.5);
+    ShowScrollBar(node->hwnd, scrollBar(node), !node->hidesBar && scrollMost(node) > 0.5);
     if (!report) return;
     placeRing();
     reportWindows();
-    if (node->listening) {
-        node->reportedViewport = node->h;
-        ui_dispatch_scroll(node->id, node->generation, (int)std::lround(y), (int)std::lround(node->h));
-    }
+    scrollReport(node);
+    if (node->snap) SetTimer(node->hwnd, kStopTimer, kScrollStill, nullptr);
 }
+static void scrollJump(Node *node, double to) { scrollTo(node, to, true); }
+static void scrollTurned(Node *node) {
+    LONG_PTR style = GetWindowLongPtrW(node->hwnd, GWL_STYLE) & ~(LONG_PTR)(WS_VSCROLL | WS_HSCROLL);
+    SetWindowLongPtrW(node->hwnd, GWL_STYLE, style | (node->sideways ? WS_HSCROLL : WS_VSCROLL));
+    ShowScrollBar(node->hwnd, scrollBar(node), FALSE);
+    SetWindowPos(node->hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+static bool scrollHeld(void) { return clockOwned || GetAsyncKeyState(VK_LBUTTON) < 0; }

@@ -232,10 +232,13 @@ static void glassSlider(Graphics &g, Node *node) {
 
 // Where a scroll is in its document: a thin bar where its scroll bar is, which takes the drags.
 static void glassScrollBar(Graphics &g, Node *node, int w, int h) {
-    if (node->documentHeight <= node->h + 0.5 || node->h <= 0) return;
-    float size = std::max((float)px(24), (float)(h * node->h / node->documentHeight));
-    float y = (float)((h - size) * node->scrollY / std::max(1.0, scrollMost(node))), bar = (float)px(4);
-    std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(Gdiplus::RectF(w - bar - px(4), y, bar, size), bar / 2));
+    double view = scrollView(node), most = scrollMost(node);
+    if (node->hidesBar || most <= 0.5 || view <= 0) return;
+    float room = (float)(node->sideways ? w : h), bar = (float)px(4);
+    float size = std::max((float)px(24), (float)(room * view / node->contentLength));
+    float at = (float)((room - size) * scrollPlace(node) / most);
+    Gdiplus::RectF thumb = node->sideways ? Gdiplus::RectF(at, h - bar - px(4), size, bar) : Gdiplus::RectF(w - bar - px(4), at, bar, size);
+    std::unique_ptr<Gdiplus::GraphicsPath> path(roundedPath(thumb, bar / 2));
     Gdiplus::SolidBrush brush(colorOf(rgba(128, 128, 128, 180)));
     g.FillPath(&brush, path.get());
 }
@@ -640,7 +643,8 @@ static void glassUsed(HWND hwnd, UINT msg) {
     bool input = (msg >= WM_KEYFIRST && msg <= WM_KEYLAST) || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_LBUTTONDBLCLK ||
                  (msg == WM_MOUSEMOVE && GetCapture() == hwnd) || msg == WM_SETFOCUS || msg == WM_KILLFOCUS || msg == WM_SETTEXT ||
                  msg == WM_PAINT || msg == WM_CUT || msg == WM_PASTE || msg == WM_CLEAR || msg == WM_UNDO || msg == EM_SETSEL ||
-                 msg == EM_REPLACESEL || msg == BM_SETSTATE || msg == TBM_SETPOS || msg == WM_MOUSEWHEEL || msg == WM_VSCROLL;
+                 msg == EM_REPLACESEL || msg == BM_SETSTATE || msg == TBM_SETPOS || msg == WM_MOUSEWHEEL ||
+                 msg == WM_MOUSEHWHEEL || msg == WM_VSCROLL || msg == WM_HSCROLL;
     if (!input) return;
     // The caret shows while the field is typed in.
     if (hwnd == caretField && msg != WM_PAINT) { caretOn = true; caretStart(); }
