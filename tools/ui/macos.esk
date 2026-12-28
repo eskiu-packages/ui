@@ -122,6 +122,8 @@ string macos_executable(Project* p, string out, string arch, bool dev, List<stri
     List<String> host_parts;
     defer fs_list_free(&host_parts);
     fs_glob(join(p.ui.data, "hosts/macos/*.inc"), &host_parts);
+    fs_glob(join(p.ui.data, "hosts/*.inc"), &host_parts);
+    fs_glob(join(p.ui.data, "hosts/*.h"), &host_parts);
     for (i in 0..host_parts.size) { host_sources.push(host_parts.data[i].data); }
     if (stale(host, &host_sources)) {
         Cmd cmd;

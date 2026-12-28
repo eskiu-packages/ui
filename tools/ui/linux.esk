@@ -131,6 +131,8 @@ string linux_executable(Project* p, string out, bool dev, string app) {
     List<String> host_parts;
     defer fs_list_free(&host_parts);
     fs_glob(join(p.ui.data, "hosts/linux/*.inc"), &host_parts);
+    fs_glob(join(p.ui.data, "hosts/*.inc"), &host_parts);
+    fs_glob(join(p.ui.data, "hosts/*.h"), &host_parts);
     for (i in 0..host_parts.size) { host_sources.push(host_parts.data[i].data); }
     host_sources.push(join(p.ui.data, "hosts/desktop_input.inc"));
     if (stale(host, &host_sources)) {

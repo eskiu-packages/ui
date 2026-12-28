@@ -7,7 +7,7 @@ int agent_arity(string op) {
     if (strcmp(op, "tap") == 0 || strcmp(op, "submit") == 0 || strcmp(op, "screenshot") == 0 || strcmp(op, "clock") == 0) { return 1; }
     // `pad`'s words are one argument, the rest of the line: agent_pad_request reads them.
     if (strcmp(op, "long_press") == 0 || strcmp(op, "pad") == 0) { return 1; }
-    if (strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "hover") == 0) { return 2; }
+    if (strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "hover") == 0 || strcmp(op, "link") == 0) { return 2; }
     if (strcmp(op, "drag") == 0) { return 3; }
     return 0;
 }
@@ -79,12 +79,12 @@ string agent_request_text(List<String>* words, String* request) {
         String_appendf(&message, "%s takes %d argument%s (docs/agents.md)", op, need, need == 1 ? "" : "s");
         return message.data;
     }
-    if (strcmp(op, "tap") == 0 || strcmp(op, "submit") == 0 || strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0
+    if (strcmp(op, "tap") == 0 || strcmp(op, "submit") == 0 || strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "link") == 0
         || strcmp(op, "drag") == 0 || strcmp(op, "long_press") == 0 || strcmp(op, "hover") == 0) {
         String_append(request, ", \"target\": ");
         serve_json_string(request, words.data[1].data);
     }
-    if (strcmp(op, "type") == 0) {
+    if (strcmp(op, "type") == 0 || strcmp(op, "link") == 0) {
         String_append(request, ", \"text\": ");
         serve_json_string(request, words.data[2].data);
     }

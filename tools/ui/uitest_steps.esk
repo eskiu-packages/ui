@@ -357,7 +357,7 @@ bool uitest_expect_soon(Project* p, string line, string dir) {
 
 // Whether `name` is one of `ui agent`'s ops.
 bool uitest_is_op(string name) {
-    string ops = " tap type scroll pad focus back clock tree layout state logs perf screenshot ";
+    string ops = " tap type submit link scroll drag long_press hover pad focus back clock tree layout state logs perf screenshot ";
     String key;
     defer String_free(&key);
     String_appendf(&key, " %s ", name);
@@ -383,7 +383,7 @@ bool uitest_step(Project* p, string line, string dir) {
     }
     if (!uitest_is_op(name)) {
         String message;
-        String_appendf(&message, "unknown step '%s': an op (tap, type, scroll, pad, focus, back, clock, tree, layout, state, logs, perf, "
+        String_appendf(&message, "unknown step '%s': an op (tap, type, submit, link, scroll, drag, long_press, hover, pad, focus, back, clock, tree, layout, state, logs, perf, "
             "screenshot), repeat or expect", name);
         bool ok = uitest_fail(message.data);
         String_free(&message);

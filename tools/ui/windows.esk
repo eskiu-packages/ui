@@ -221,6 +221,8 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
     List<String> host_parts;
     defer fs_list_free(&host_parts);
     fs_glob(join(p.ui.data, "hosts/windows/*.inc"), &host_parts);
+    fs_glob(join(p.ui.data, "hosts/*.inc"), &host_parts);
+    fs_glob(join(p.ui.data, "hosts/*.h"), &host_parts);
     for (i in 0..host_parts.size) { host_sources.push(host_parts.data[i].data); }
     host_sources.push(join(p.ui.data, "hosts/desktop_input.inc"));
     host_sources.push(windows_app_header(p, out));
