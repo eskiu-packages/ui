@@ -102,6 +102,38 @@ scheme = "places"
 On iOS it is a `CFBundleURLTypes` entry; on Android, an intent filter on the activity,
 which is `singleTask` so a link reaches the running app.
 
+### https links
+
+`links` names the hosts whose https links open the app instead of the browser (universal links on
+iOS, app links on Android). `*.example.com` takes every subdomain:
+
+```toml
+[app]
+links = ["example.com"]
+```
+
+The build declares them: iOS's associated domains and an `autoVerify` intent filter. Each host has
+to agree, with two files served over https, as `application/json` and without redirects:
+
+- `https://example.com/.well-known/apple-app-site-association`, with the team and the bundle id:
+
+  ```json
+  {"applinks": {"details": [{"appIDs": ["ABCDE12345.com.example.tasks"], "components": [{"/": "/*"}]}]}}
+  ```
+
+- `https://example.com/.well-known/assetlinks.json`, with the SHA-256 of the certificate the app is
+  signed with (Play Console shows it under App signing):
+
+  ```json
+  [{"relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {"namespace": "android_app", "package_name": "com.example.tasks",
+               "sha256_cert_fingerprints": ["AA:BB:..."]}}]
+  ```
+
+On macOS, Linux and Windows https links open the browser. To try one on Android before the host
+agrees: `adb shell pm set-app-links --package APP_ID 1 all`, then `adb shell am start -a
+android.intent.action.VIEW -d https://example.com/places/2`.
+
 ## Tabs
 
 Tabs are screens of their own: a `TabBar` (from `<ui/kit>`) over the selected tab's content,

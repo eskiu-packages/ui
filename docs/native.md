@@ -315,6 +315,7 @@ Next to `eskiu.toml`, in the app and in any package. The tool merges every packa
 name = "Tasks"                   # the name people see (default: the package's name)
 id = "com.example.tasks"         # bundle id and Android package (default: org.eskiu.app.NAME)
 scheme = "tasks"                 # links tasks://route open the app (see navigation.md)
+links = ["example.com"]          # https links to these hosts open the app (navigation.md)
 icon = "icon.png"                # the app's icon (below)
 version = "1.2.0"                # the version people see (default: the package's version)
 build = "12"                     # the build number the stores order releases by (default "1")
@@ -341,6 +342,9 @@ frameworks = ["CoreLocation"]    # system frameworks to link
 
 [ios.plist]
 NSLocationWhenInUseUsageDescription = "Shows tasks near you"
+
+[ios.entitlements]
+"com.apple.security.application-groups" = ["group.com.example.tasks"]
 
 [ios.spm]
 Collections = { url = "https://github.com/apple/swift-collections", from = "1.1.0" }
@@ -385,7 +389,12 @@ Values are strings and arrays of strings, and a table's key may take an inline t
 them. `[android.meta_data]` adds a `<meta-data android:name="NAME" android:value="VALUE"/>`
 to the manifest's `<application>` for each key; quote a name with dots. Each name appears
 once: when the app and a package (or two packages) set it, the app's value wins, then that
-of the package first in `eskiu.lock`. A Swift package takes `url` and one of `from` (up to the next major version), `exact`
+of the package first in `eskiu.lock`. `[ios.entitlements]` is what Apple signs the app for: strings, `true` or `false`, and arrays,
+which join those of every package. Xcode turns each capability on for the app's id when it signs
+a release. Push notifications need `"aps-environment" = "development"`; Xcode makes it `production`
+in an App Store export.
+
+A Swift package takes `url` and one of `from` (up to the next major version), `exact`
 or `branch`; its products are `products = [...]`, or the key's name.
 
 ## The icon

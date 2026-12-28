@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ui_on_end_reached` to load more, and `ui_scroll_to_item`.
 - `RichText`, `Span`, `SpanWith`, `Link` and `ui_on_link`: a text of several styles with links.
 - `Style.underline`, `strikethrough`, `letter_spacing` and `selectable` for a Text.
+- `ui.toml` `[app] links`: https links to these hosts open the app on iOS and Android
+  ([navigation](docs/navigation.md#https-links)).
+- `ui.toml` `[ios.entitlements]`.
 - `ui agent` and `ui test`: `link` presses a link of a RichText.
 - `ui agent` and `ui test`: `pad` (a simulated gamepad), `focus` and `expect ID focused`.
 
