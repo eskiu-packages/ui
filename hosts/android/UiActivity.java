@@ -57,7 +57,9 @@ public final class UiActivity extends Activity {
     native void nativeValue(int id, int generation, int value);
     native void nativeAnswer(int request, String text);
     native void nativeDataDir(String path);
-    native void nativeFetch(int request, int status, String body, String headers);
+    native void nativeFetch(int request, int status, byte[] body, String headers);
+    native void nativeFetchProgress(int request, boolean receiving, double done, double total);
+    native byte[] nativeRequestBody(int request);
     native void nativeViewEvent(int id, int generation, String name, String payload);
     native void nativeScrolled();
 

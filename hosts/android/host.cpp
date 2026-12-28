@@ -578,11 +578,27 @@ extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeDataDir(JNI
     ui_report_data_dir(value);
     current->ReleaseStringUTFChars(path, value);
 }
-extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeFetch(JNIEnv *current, jobject, jint request, jint status, jstring body, jstring headers) {
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeFetch(JNIEnv *current, jobject, jint request, jint status, jbyteArray body, jstring headers) {
     env = current;
-    const char *text = env->GetStringUTFChars(body, nullptr), *names = env->GetStringUTFChars(headers, nullptr);
-    ui_dispatch_fetch(request, status, text, names);
-    env->ReleaseStringUTFChars(body, text); env->ReleaseStringUTFChars(headers, names);
+    jsize length = env->GetArrayLength(body);
+    // The core reads a zero after the body.
+    std::vector<char> bytes((size_t)length + 1);
+    env->GetByteArrayRegion(body, 0, length, (jbyte *)bytes.data());
+    const char *names = env->GetStringUTFChars(headers, nullptr);
+    ui_dispatch_fetch(request, status, bytes.data(), length, names);
+    env->ReleaseStringUTFChars(headers, names);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeFetchProgress(JNIEnv *current, jobject, jint request, jboolean receiving, jdouble done, jdouble total) {
+    env = current;
+    ui_dispatch_fetch_progress(request, receiving, done, total);
+}
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_eskiu_ui_UiActivity_nativeRequestBody(JNIEnv *current, jobject, jint request) {
+    int size = ui_request_body_size(request);
+    unsigned char *bytes = ui_request_body(request);
+    jbyteArray body = current->NewByteArray(size);
+    if (bytes && body) current->SetByteArrayRegion(body, 0, size, (const jbyte *)bytes);
+    free(bytes);
+    return body;
 }
 extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativePan(JNIEnv *current, jobject, jint id, jint generation, jint phase, jint dx, jint dy, jint vx, jint vy) {
     env = current; ui_dispatch_pan(id, generation, phase, dx, dy, vx, vy);

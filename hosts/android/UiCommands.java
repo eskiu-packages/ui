@@ -5,13 +5,13 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.view.View;
-import java.nio.charset.StandardCharsets;
 
 // The core's commands: alerts, URLs, the keyboard, sharing, the clipboard, haptics,
 // announcements, fetches and the splash.
 final class UiCommands {
     private final UiActivity activity;
-    UiCommands(UiActivity activity) { this.activity = activity; }
+    private final UiFetch fetches;
+    UiCommands(UiActivity activity) { this.activity = activity; fetches = new UiFetch(activity); }
 
     // The alert on screen and how to answer it (also used by the conformance run).
     AlertDialog shownAlert;
@@ -84,55 +84,9 @@ final class UiCommands {
         } else if (command == 9 && strings.length >= 1) {
             a.root.announceForAccessibility(strings[0]);
         } else if (command == 10 && strings.length >= 6) {
-            fetch(request, strings);
+            fetches.start(request, strings);
+        } else if (command == 16 && strings.length >= 1) {
+            fetches.about(request, strings[0]);
         }
-    }
-
-    // A fetch through HttpURLConnection on its own thread; the answer comes back on the UI thread.
-    private void fetch(int request, String[] strings) {
-        new Thread(() -> {
-            int status = 0;
-            String body;
-            StringBuilder headers = new StringBuilder();
-            try {
-                java.net.HttpURLConnection connection = (java.net.HttpURLConnection)new java.net.URL(strings[0]).openConnection();
-                connection.setRequestMethod(strings[1]);
-                for (String line : strings[2].split("\n")) {
-                    int colon = line.indexOf(':');
-                    if (colon > 0) connection.setRequestProperty(line.substring(0, colon).trim(), line.substring(colon + 1).trim());
-                }
-                int timeout = Integer.parseInt(strings[4]);
-                if (timeout > 0) { connection.setConnectTimeout(timeout); connection.setReadTimeout(timeout); }
-                if (strings[5].equals("1")) {
-                    connection.setDoOutput(true);
-                    connection.getOutputStream().write(strings[3].getBytes(StandardCharsets.UTF_8));
-                }
-                status = connection.getResponseCode();
-                java.io.InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-                // FetchRequest.save_to: a 2xx body goes to the file whole (a partial file first).
-                String saveTo = strings.length >= 7 ? strings[6] : "";
-                boolean saving = !saveTo.isEmpty() && status >= 200 && status < 300;
-                java.io.File partial = new java.io.File(saveTo + ".part");
-                java.io.OutputStream out = saving ? new java.io.FileOutputStream(partial) : new java.io.ByteArrayOutputStream();
-                if (stream != null) {
-                    byte[] buffer = new byte[16384];
-                    for (int n; (n = stream.read(buffer)) > 0; ) out.write(buffer, 0, n);
-                    stream.close();
-                }
-                out.close();
-                if (saving && !partial.renameTo(new java.io.File(saveTo))) throw new java.io.IOException("cannot write " + saveTo);
-                body = saving ? "" : new String(((java.io.ByteArrayOutputStream)out).toByteArray(), StandardCharsets.UTF_8);
-                for (java.util.Map.Entry<String, java.util.List<String>> header : connection.getHeaderFields().entrySet()) {
-                    if (header.getKey() != null) headers.append(header.getKey()).append(": ").append(String.join(", ", header.getValue())).append('\n');
-                }
-                connection.disconnect();
-            } catch (Exception error) {
-                status = 0;
-                body = error.toString();
-            }
-            final int code = status;
-            final String text = body;
-            UiActivity.mainThread.post(() -> { if (activity.active) activity.nativeFetch(request, code, text, headers.toString()); });
-        }).start();
     }
 }
