@@ -491,7 +491,8 @@ focus does. What to know on each host:
   own corners (`outline`), whatever `FocusRing.radius` says.
 - On Windows the ring is a layered window over the others that the pointer goes through. XInput
   sees Xbox compatible pads, looked for every 2 seconds and read every frame while there is one.
-- On Linux gamepads are not read yet; the keyboard navigates.
+- On Linux a gamepad is a kernel event device (`/dev/input/event*`, `host_gamepad.inc`), which the
+  person at the machine may read; in a container or over SSH it may not be there.
 - A system alert (`ui_alert`) is the platform's: a pad does not answer it. Use a `Modal`.
 - A scroll cuts what is outside it, so a ring at its edge needs some padding there.
 

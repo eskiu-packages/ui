@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Gamepads: `use_gamepad` (sticks, triggers and buttons for a `use_frame`), `use_gamepad_button`,
   and `use_input_kind` (touch, pointer, keyboard or gamepad, the last one used). On iOS, macOS,
-  Android, Windows (XInput) and the web; not on Linux yet.
+  Android, Windows (XInput), Linux and the web.
 - `use_focus_navigation`: the whole app by d-pad, left stick or arrow keys, on every host.
   `ui_focus_next`, `ui_on_focus`, `ui_focus`, `FocusGroup` and `ui_focus_ring` shape it. An app that
   does not call it works as before.

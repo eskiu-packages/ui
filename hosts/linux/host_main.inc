@@ -287,6 +287,7 @@ static void restartCore(const std::string &path) {
 #endif
     ui_start(launchExample);
     reportEnvironment();
+    reportPads();
     relayout();
     fprintf(stderr, "ui: restarted on %s\n", strrchr(path.c_str(), '/') ? strrchr(path.c_str(), '/') + 1 : path.c_str());
 }
@@ -544,7 +545,9 @@ int main(int argc, char **argv) {
     gtk_widget_set_size_request(stage, 320, 240);
     g_signal_connect(window, "close-request", G_CALLBACK(+[](GtkWindow *, gpointer) -> gboolean { quit(); return FALSE; }), nullptr);
     g_signal_connect(window, "notify::is-active", G_CALLBACK(+[](GObject *object, GParamSpec *, gpointer) {
-        if (!quitting) ui_report_active(gtk_window_is_active(GTK_WINDOW(object)) ? 1 : 0);
+        bool active = gtk_window_is_active(GTK_WINDOW(object));
+        wakePads(active && !quitting);
+        if (!quitting) ui_report_active(active ? 1 : 0);
     }), nullptr);
     GtkSettings *settings = gtk_settings_get_default();
     for (const char *name : {"notify::gtk-application-prefer-dark-theme", "notify::gtk-theme-name"
@@ -571,6 +574,7 @@ int main(int argc, char **argv) {
 #endif
     ui_start(launchExample);
     reportEnvironment();
+    reportPads();
     relayout();
 #ifdef UI_TEST
     if (conformance) runConformance();

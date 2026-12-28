@@ -533,6 +533,7 @@ static const int kUnset = -1000000;
 #include "host_field.inc"
 static bool quitting;
 #include "host_pads.inc"
+#include "host_gamepad.inc"
 #include "host_fetch.inc"
 #include "host_commit.inc"
 #include "host_main.inc"
