@@ -57,6 +57,7 @@ void Scene(int scene) {
         }
     }
     if (scene == 8) { PadScene(); }
+    if (scene == 9) { SidewaysScene(); }
     if (scene == 7) {
         Row(Style{test_id: "pair", width: 200, gap: 0}) {
             TextWith(Style{width: 50, test_id: "first"}, "First");
@@ -114,8 +115,35 @@ void App() {
             ButtonWith(Style{test_id: "scroll"}, "Scroll") { scene.set(6); }
             ButtonWith(Style{test_id: "rtl"}, "RTL") { scene.set(7); }
             ButtonWith(Style{test_id: "pad"}, "Pad") { scene.set(8); }
+            ButtonWith(Style{test_id: "sideways"}, "Sideways") { scene.set(9); }
         }
         Scenes(scene.get());
+    }
+}
+
+// A row that scrolls sideways, one that goes by pages, and moves from the app.
+void SidewaysScene() {
+    *Signal<int> at = use_signal<int>(0);
+    *Signal<int> length = use_signal<int>(0);
+    *Signal<int> page = use_signal<int>(0);
+    TextWith(Style{test_id: "where"}, textf("at %d of %d", at.get(), length.get()));
+    TextWith(Style{test_id: "paged"}, textf("page %d", page.get()));
+    ui_on_scroll(void(ScrollPosition p) { at.set(p.offset); length.set(p.content); });
+    ScrollWith(Style{test_id: "cards", width: 300, height: 80, gap: 20, padding: 10}, ScrollOptions{horizontal: true, snap: 120}) {
+        for (i in 0..10) {
+            Pressable(Style{width: 100, height: 60, background: kit.surface, test_id: textf("card%d", i)}, void() { at.set(-i); }) {
+                Text(textf("Card %d", i));
+            }
+        }
+    }
+    ui_on_scroll(void(ScrollPosition p) { page.set(p.viewport > 0 ? (p.offset + p.viewport / 2) / p.viewport : 0); });
+    ScrollWith(Style{test_id: "pages", width: 200, height: 60, gap: 0}, ScrollOptions{horizontal: true, paging: true, hide_indicator: true}) {
+        for (i in 0..4) { Column(Style{width: 200, height: 60, test_id: textf("page%d", i)}) { Text(textf("Page %d", i)); } }
+    }
+    Row(Style{gap: 12}) {
+        ButtonWith(Style{test_id: "third"}, "Third page") { ui_scroll_to("pages", 400); }
+        ButtonWith(Style{test_id: "end"}, "To the end") { ui_scroll_to_end("cards", false); }
+        ButtonWith(Style{test_id: "start"}, "To the start") { ui_scroll_to("cards", 0, false); }
     }
 }
 

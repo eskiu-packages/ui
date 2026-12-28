@@ -1,0 +1,21 @@
+# A row that scrolls sideways: its cards keep their size, its length counts the padding, and
+# it moves by the app, the driver and by pages.
+tap sideways
+expect card1 frame 130 10 100 60 in cards
+expect where text "at 0 of 1200"
+expect card0 visible
+expect card5 hidden
+scroll cards 480
+expect where text "at 480 of 1200"
+expect card0 hidden
+expect card5 visible
+tap end
+expect where text "at 900 of 1200"
+expect card9 visible
+tap start
+expect where text "at 0 of 1200"
+tap third
+clock +1000
+expect paged text "page 2"
+expect page2 visible
+expect page0 hidden
