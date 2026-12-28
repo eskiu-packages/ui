@@ -36,7 +36,10 @@
     X(void, ui_dispatch_answer, (int request, const char *text)) \
     X(void, ui_dispatch_pan, (int id, int generation, int phase, int dx, int dy, int vx, int vy)) \
     X(void, ui_report_data_dir, (const char *path)) \
-    X(void, ui_dispatch_fetch, (int request, int status, const char *body, const char *headers)) \
+    X(void, ui_dispatch_fetch, (int request, int status, const char *body, int length, const char *headers)) \
+    X(void, ui_dispatch_fetch_progress, (int request, int receiving, double done, double total)) \
+    X(int, ui_request_body_size, (int request)) \
+    X(unsigned char *, ui_request_body, (int request)) \
     X(void, ui_dispatch_view, (int id, int generation, const char *name, const char *payload)) \
     X(void, ui_dispatch_gamepad, (int pad, int kind, int connected)) \
     X(void, ui_dispatch_gamepad_button, (int pad, int button, int down)) \

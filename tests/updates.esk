@@ -110,7 +110,7 @@ void serve(string served, List<string>* contents, string wrong) {
         String save = fetch_saves.data[0];
         fetch_ids.remove(0); fetch_urls.remove(0); fetch_saves.remove(0);
         if (String_ends_with(&url, "manifest.txt") == 1) {
-            ui_event_fetch(id, served == null ? 404 : 200, served == null ? "" : served, "");
+            ui_event_fetch(id, served == null ? 404 : 200, served == null ? "" : served, served == null ? 0 : (int64)strlen(served), "");
         } else {
             string body = null;
             for (int i = 0; i + 1 < contents.size; i += 2) {
@@ -121,7 +121,7 @@ void serve(string served, List<string>* contents, string wrong) {
             }
             if (wrong != null) { body = wrong; }
             if (body != null && save.len > 0) { fs_write_text(save.data, body); }
-            ui_event_fetch(id, body == null ? 404 : 200, "", "");
+            ui_event_fetch(id, body == null ? 404 : 200, "", 0, "");
         }
         String_free(&url); String_free(&save);
         ui_frame();

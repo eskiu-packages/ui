@@ -1,57 +1,266 @@
 // The network through the platform: NSURLSession on iOS, HttpURLConnection on Android, the
-// browser's fetch on the web, so TLS, proxies and certificates are the system's.
+// browser's fetch on the web, libcurl on Linux, WinHTTP on Windows, so TLS, proxies and certificates are the system's.
 // Part of <ui> (src/ui.esk imports every part; they are not imported alone).
 
-// A request: `headers` one "Name: value" per line; `method` "GET" when null; `body` sent
-// unless null; `timeout_ms` 0 for the platform's. With `save_to` (a file path; iOS and
-// Android) the body, bytes and all, goes to that file instead of the result: written whole
-// or not at all, and only for a 2xx status.
-struct FetchRequest { string url; string method; string headers; string body; int timeout_ms; string save_to; }
+// A part of a form (FetchRequest.form): a field with `value`, or a file with the bytes of
+// `file` (a path; not on the web) or `data`, which goes as `file_name` (the path's when null)
+// and `type` (application/octet-stream when null).
+struct FormPart { string name; string value; string file; string file_name; string type; *uint8 data; int64 length; }
+
+// A request: `headers` one "Name: value" per line; `method` GET when null, or POST when there is
+// something to send; `timeout_ms` 0 for the platform's. It sends `body` (a text), or `length`
+// bytes of `data`, or `form` as multipart/form-data. With `save_to` (a file path; not on the
+// web) the body goes to that file instead of the result: written whole or not at all, and only
+// for a 2xx status.
+struct FetchRequest { string url; string method; string headers; string body; int timeout_ms; string save_to;
+                      *uint8 data; int64 length; *List<FormPart> form; }
 
 // The answer, borrowed for the handler's call: the status (0 when the request failed, with
-// `error` saying why), the body as text and the response headers, one per line.
-struct FetchResult { int status; string body; string headers; string error; }
+// `error` saying why), the body as text, the response headers, one per line, and the body's
+// `length` bytes in `data` (a body that is not text, or has a zero byte).
+struct FetchResult { int status; string body; string headers; string error; *uint8 data; int64 length; }
 
-// A request waiting for its answer: its id and the handler (internal).
-struct _PendingFetch { int id; fn(FetchResult)->void on_done; }
+// How far a request is, in bytes: what it sent of `to_send`, and what it received of
+// `to_receive` (0 when the server does not say).
+struct FetchProgress { int64 sent; int64 to_send; int64 received; int64 to_receive; }
 
-// Send `request`; on_done gets the result as an event, on the UI thread.
-void ui_fetch(FetchRequest request, escaping fn(FetchResult)->void on_done) {
+// A request waiting for its answer: its id and the handlers, the bytes to send until the host
+// takes them, why it could not be made (or null), and the progress told last (internal).
+struct _PendingFetch { int id; fn(FetchResult)->void on_done; *uint8 body; int64 length; string failed;
+                       bool watched; fn(FetchProgress)->void on_progress; FetchProgress progress; int64 told; }
+
+// Send `request`; on_done gets the result as an event, on the UI thread. Returns the request,
+// for ui_fetch_cancel and ui_on_fetch_progress.
+int ui_fetch(FetchRequest request, escaping fn(FetchResult)->void on_done) {
     int id = ++ui.next_request;
-    ui.fetches.push(_PendingFetch{id, on_done});
+    _PendingFetch pending;
+    pending.id = id;
+    pending.on_done = on_done;
+    String headers;
+    defer String_free(&headers);
+    if (request.headers != null) { String_append(&headers, request.headers); }
+    bool sends = true;
+    if (request.form != null) { _ui_form_body(&pending, request.form, &headers); }
+    else if (request.data != null) { _ui_fetch_body(&pending, request.data, request.length); }
+    else if (request.body != null) { _ui_fetch_body(&pending, (*uint8)request.body, (int64)strlen(request.body)); }
+    else { sends = false; }
+    string method = request.method != null ? request.method : sends ? "POST" : "GET";
     String timeout;
     defer String_free(&timeout);
     String_appendf(&timeout, "%d", request.timeout_ms);
     List<string> strings;
-    strings.push(request.url == null ? "" : request.url);
-    strings.push(request.method == null ? "GET" : request.method);
-    strings.push(request.headers == null ? "" : request.headers);
-    strings.push(request.body == null ? "" : request.body);
+    strings.push(request.url == null || pending.failed != null ? "" : request.url);
+    strings.push(method);
+    strings.push(headers.data == null ? "" : headers.data);
+    // The body's bytes: the host takes them (ui_request_body).
+    strings.push("");
     strings.push(timeout.data);
-    strings.push(request.body == null ? "0" : "1");
+    strings.push(sends ? "1" : "0");
     strings.push(request.save_to == null ? "" : request.save_to);
+    ui.fetches.push(pending);
     ui_command(id, 10, &strings);
     strings.free();
+    return id;
 }
 
-// The host's side: the request `id` finished (event 16; status 0: `body` is the error).
-bool ui_event_fetch(int id, int status, string body, string headers) {
-    return ui_post(Event{id, 0, 16, status, body, 0, headers});
+// Stops `request`, if it is still waiting: its handlers never run. True when it was.
+bool ui_fetch_cancel(int request) {
+    for (i in 0..ui.fetches.size) {
+        if (ui.fetches.data[i].id != request) { continue; }
+        _PendingFetch pending = ui.fetches.data[i];
+        ui.fetches.remove(i);
+        // Later: a handler may stop its own request.
+        ui_retire(void() { _ui_free_fetch(pending); });
+        ui_command_strings(request, 16, "cancel", null);
+        return true;
+    }
+    return false;
+}
+
+// `on_progress` is told how far `request` is, about every hundredth of the way.
+void ui_on_fetch_progress(int request, escaping fn(FetchProgress)->void on_progress) {
+    for (i in 0..ui.fetches.size) {
+        *_PendingFetch pending = &ui.fetches.data[i];
+        if (pending.id != request) { continue; }
+        if (pending.watched) {
+            fn(FetchProgress)->void before = pending.on_progress;
+            ui_retire(void() { _ui_release_progress(before); });
+        }
+        else { ui_command_strings(request, 16, "progress", null); }
+        pending.watched = true;
+        pending.on_progress = on_progress;
+        return;
+    }
+    _ui_release_progress(on_progress);
+}
+
+// Frees a progress handler (internal).
+void _ui_release_progress(escaping fn(FetchProgress)->void callback) { free_closure(callback); }
+
+// Frees what a waiting request holds (internal).
+void _ui_free_fetch(_PendingFetch pending) {
+    ui_release_fetch(pending.on_done);
+    if (pending.watched) { _ui_release_progress(pending.on_progress); }
+    free(pending.body);
+    free(pending.failed);
+}
+
+// A copy of `length` bytes as what the request sends (internal).
+void _ui_fetch_body(*_PendingFetch pending, *uint8 data, int64 length) {
+    pending.body = alloc<uint8>(length + 1);
+    memcpy(pending.body, data, (size_t)length);
+    pending.length = length;
+}
+
+// `text` inside a part's quoted name, as browsers write it (internal).
+void _ui_form_quoted(String* out, string text) {
+    for (int64 i = 0; text[i] != 0; i++) {
+        char c = text[i];
+        if (c == '"') { String_append(out, "%22"); }
+        else if (c == '\r') { String_append(out, "%0D"); }
+        else if (c == '\n') { String_append(out, "%0A"); }
+        else { String_push(out, c); }
+    }
+}
+
+// Adds the bytes of the file at `path`; false when it cannot be read (the web has no files).
+bool _ui_form_file(String* out, string path) {
+#ifdef __wasm__
+    return false;
+#else
+    String bytes;
+    defer String_free(&bytes);
+    if (fs_read_text(path, &bytes) != 0) { return false; }
+    String_append_bytes(out, (*char)bytes.data, (int64)bytes.len);
+    return true;
+#endif
+}
+
+// The parts as a multipart/form-data body, and its Content-Type in `headers` (internal).
+void _ui_form_body(*_PendingFetch pending, *List<FormPart> form, String* headers) {
+    String boundary;
+    defer String_free(&boundary);
+    // From a hash of what is sent, so what is sent does not hold it.
+    uint64 hash = 14695981039346656037 + (uint64)pending.id;
+    for (i in 0..form.size) {
+        FormPart part = form.data[i];
+        string text = part.file != null ? part.file : part.value;
+        for (int64 k = 0; text != null && text[k] != 0; k++) { hash = (hash ^ (uint64)(uint8)text[k]) * 1099511628211; }
+        for (int64 k = 0; part.data != null && k < part.length; k++) { hash = (hash ^ (uint64)part.data[k]) * 1099511628211; }
+    }
+    String_appendf(&boundary, "eskiu-ui-%016llx", hash);
+    String out;
+    defer String_free(&out);
+    for (i in 0..form.size) {
+        FormPart part = form.data[i];
+        bool is_file = part.file != null || part.data != null;
+        String_appendf(&out, "--%s\r\nContent-Disposition: form-data; name=\"", boundary.data);
+        _ui_form_quoted(&out, part.name == null ? "" : part.name);
+        String_append(&out, "\"");
+        if (is_file) {
+            String name;
+            if (part.file_name != null) { String_append(&name, part.file_name); }
+            else if (part.file != null) {
+                int64 at = 0;
+                for (int64 k = 0; part.file[k] != 0; k++) { if (part.file[k] == '/' || part.file[k] == '\\') { at = k + 1; } }
+                String_append(&name, (string)&part.file[at]);
+            }
+            else { String_append(&name, "file"); }
+            String_append(&out, "; filename=\"");
+            _ui_form_quoted(&out, name.data);
+            String_append(&out, "\"");
+            String_free(&name);
+        }
+        if (is_file || part.type != null) {
+            String_appendf(&out, "\r\nContent-Type: %s", part.type != null ? part.type : "application/octet-stream");
+        }
+        String_append(&out, "\r\n\r\n");
+        if (part.file != null) {
+            if (!_ui_form_file(&out, part.file)) {
+                String why;
+                String_appendf(&why, "could not read %s", part.file);
+                pending.failed = why.data;
+                return;
+            }
+        } else if (part.data != null) { String_append_bytes(&out, (*char)part.data, part.length); }
+        else if (part.value != null) { String_append(&out, part.value); }
+        String_append(&out, "\r\n");
+    }
+    String_appendf(&out, "--%s--\r\n", boundary.data);
+    _ui_fetch_body(pending, (*uint8)out.data, (int64)out.len);
+    if (headers.len > 0 && headers.data[headers.len - 1] != '\n') { String_append(headers, "\n"); }
+    String_appendf(headers, "Content-Type: multipart/form-data; boundary=%s", boundary.data);
+}
+
+// The host's side: how many bytes request `id` sends.
+int64 ui_fetch_body_size(int id) {
+    for (i in 0..ui.fetches.size) { if (ui.fetches.data[i].id == id) { return ui.fetches.data[i].length; } }
+    return 0;
+}
+
+// The host's side: the bytes request `id` sends, given once: the host frees them.
+*uint8 ui_fetch_body_take(int id) {
+    for (i in 0..ui.fetches.size) {
+        *_PendingFetch pending = &ui.fetches.data[i];
+        if (pending.id != id) { continue; }
+        *uint8 body = pending.body;
+        pending.body = null;
+        pending.length = 0;
+        return body;
+    }
+    return null;
+}
+
+// The host's side: the request `id` finished (event 16; status 0: `body` is the error). `body`
+// has `length` bytes and a zero after them, only read during the call.
+bool ui_event_fetch(int id, int status, string body, int64 length, string headers) {
+    return ui_post(Event{id: id, kind: 16, value: status, text: body, name: headers, size: length});
+}
+
+// The host's side: request `id` sent (or `receiving`, received) `done` bytes of `total`, 0 when
+// it is not known (event 27).
+bool ui_event_fetch_progress(int id, bool receiving, int64 done, int64 total) {
+    return ui_post(Event{id: id, kind: 27, value: receiving ? 1 : 0, size: done, total: total});
 }
 
 // Hands a fetch event (16) to the request waiting for it as a FetchResult and frees its
 // handler; false when no request has that id (internal).
 bool _ui_dispatch_fetch_event(*Event event) {
     for (i in 0..ui.fetches.size) {
+        if (ui.fetches.data[i].id != event.id) { continue; }
         _PendingFetch pending = ui.fetches.data[i];
-        if (pending.id != event.id) { continue; }
         ui.fetches.remove(i);
         string text = event.text == null ? "" : event.text;
-        FetchResult result = event.value == 0
-            ? FetchResult{0, "", "", text}
-            : FetchResult{event.value, text, event.name == null ? "" : event.name, ""};
+        FetchResult result = event.value == 0 || pending.failed != null
+            ? FetchResult{error: pending.failed != null ? pending.failed : text, body: "", headers: ""}
+            : FetchResult{status: event.value, body: text, headers: event.name == null ? "" : event.name, error: "",
+                          data: (*uint8)text, length: event.size};
         pending.on_done(result);
-        ui_release_fetch(pending.on_done);
+        _ui_free_fetch(pending);
+        return true;
+    }
+    return false;
+}
+
+// Hands a progress event (27) to the request's handler when it moved a hundredth of the way, or
+// 64 KB when the whole is not known (internal).
+bool _ui_dispatch_fetch_progress(*Event event) {
+    for (i in 0..ui.fetches.size) {
+        *_PendingFetch pending = &ui.fetches.data[i];
+        if (pending.id != event.id) { continue; }
+        if (!pending.watched) { return true; }
+        bool receiving = event.value != 0;
+        int64 total = event.total > 0 ? event.total : 0;
+        int64 step = total > 0 ? event.size * 100 / total : event.size / 65536;
+        // The first of what it receives is told too.
+        int64 told = receiving ? step + 1000000 : step;
+        if (told == pending.told) { return true; }
+        pending.told = told;
+        if (receiving) { pending.progress.received = event.size; pending.progress.to_receive = total; }
+        else { pending.progress.sent = event.size; pending.progress.to_send = total; }
+        // The handler may send another request, which moves the list.
+        fn(FetchProgress)->void handler = pending.on_progress;
+        handler(pending.progress);
         return true;
     }
     return false;
@@ -82,7 +291,7 @@ struct _PendingCache { int fetch; String url; String path; List<fn(string)->void
 // `url`'s file in the app's cache: on_done gets its path, downloaded the first time and read
 // from the cache after that (when it is there already, on_done runs before this returns), or
 // null when the download failed or the app stopped first. The path is borrowed for the call.
-// iOS and Android: the web has no files (null).
+// The web has no files (null).
 void ui_cached_file(string url, escaping fn(string)->void on_done) {
 #ifdef __wasm__
     on_done(null);

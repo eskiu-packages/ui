@@ -78,7 +78,8 @@ int main() {
     environment_apis(); printf("PASS environment apis\n");
     actions(); printf("PASS actions\n");
     storage(); printf("PASS storage\n");
-    network(); printf("PASS network\n");
+    network();
+    fetched_block(); printf("PASS network\n");
     cached_files(); printf("PASS cached files\n");
     animated_values(); printf("PASS animated values\n");
     motions(); printf("PASS repeats and sequences\n");

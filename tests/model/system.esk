@@ -433,6 +433,73 @@ void storage() {
 int fetched_status;
 string fetched;
 
+int64 fetched_length;
+int fetched_last;
+int fetched_told;
+int64 fetched_done;
+int fetched_own;
+
+// Bytes both ways, a form, the progress and a request stopped.
+void fetch_bodies() {
+    *uint8 raw = alloc<uint8>(4);
+    raw[0] = (uint8)1; raw[2] = (uint8)200; raw[3] = (uint8)'z';
+    int sent = ui_fetch(FetchRequest{url: "https://example.com/up", data: raw, length: 4}, void(FetchResult r) {
+        fetched_length = r.length;
+        fetched_last = (int)r.data[3];
+    });
+    ui_frame();
+    check(mutation_ops[mutation_count - 1] == 10 && ui_fetch_body_size(sent) == 4, "the bytes a request sends");
+    *uint8 taken = ui_fetch_body_take(sent);
+    check(taken[1] == (uint8)0 && taken[3] == (uint8)'z' && ui_fetch_body_size(sent) == 0, "the host takes them once");
+    free(taken);
+    ui_event_fetch(sent, 200, (string)raw, 4, "");
+    check(fetched_length == 4 && fetched_last == 'z', "an answer with a zero byte");
+    free(raw);
+    // A form: a field, bytes and a file, with a name that needs quoting.
+    fs_write_text("build/form-part.txt", "from a file");
+    List<FormPart> form;
+    form.push(FormPart{name: "title", value: "Hi"});
+    form.push(FormPart{name: "a\"b", data: (*uint8)"\x01\x02", length: 2, file_name: "raw.bin"});
+    form.push(FormPart{name: "file", file: "build/form-part.txt", type: "text/plain"});
+    int posted = ui_fetch(FetchRequest{url: "https://example.com/form", form: &form}, void(FetchResult r) {});
+    form.free();
+    int64 size = ui_fetch_body_size(posted);
+    string body = (string)ui_fetch_body_take(posted);
+    check((int64)strlen(body) == size, "a form's length");
+    check(strstr(body, "name=\"title\"\r\n\r\nHi\r\n--eskiu-ui-") != null, "a form's field");
+    check(strstr(body, "name=\"a%22b\"; filename=\"raw.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n\x01\x02\r\n") != null, "a form's bytes");
+    check(strstr(body, "name=\"file\"; filename=\"form-part.txt\"\r\nContent-Type: text/plain\r\n\r\nfrom a file\r\n--") != null, "a form's file");
+    free(body);
+    List<FormPart> missing;
+    missing.push(FormPart{name: "file", file: "build/no-such-file"});
+    int broken = ui_fetch(FetchRequest{url: "https://example.com/form", form: &missing}, void(FetchResult r) {
+        fetched_status = r.status;
+        fetched = ui_copy(r.error);
+    });
+    missing.free();
+    ui_event_fetch(broken, 200, "", 0, "");
+    check(fetched_status == 0 && strstr(fetched, "no-such-file") != null, "a form whose file is not there fails");
+    free(fetched);
+    // Told once each hundredth, and not after it is stopped.
+    int slow = ui_fetch(FetchRequest{url: "https://example.com/big"}, void(FetchResult r) { fetched_status = 99; });
+    ui_on_fetch_progress(slow, void(FetchProgress p) { fetched_told++; fetched_done = p.received; });
+    ui_event_fetch_progress(slow, true, 1000, 1000000);
+    ui_event_fetch_progress(slow, true, 2000, 1000000);
+    ui_event_fetch_progress(slow, true, 500000, 1000000);
+    check(fetched_told == 2 && fetched_done == 500000, "the progress, a hundredth at a time");
+    // A handler that stops its own request.
+    fetched_own = ui_fetch(FetchRequest{url: "https://example.com/own"}, void(FetchResult r) { fetched_status = 98; });
+    int before = fetched_told;
+    ui_on_fetch_progress(fetched_own, void(FetchProgress p) { ui_fetch_cancel(fetched_own); fetched_told += before; });
+    ui_event_fetch_progress(fetched_own, false, 1, 2);
+    check(fetched_told == 4, "stopped by its own handler");
+    fetched_told = 2;
+    check(ui_fetch_cancel(slow) && !ui_fetch_cancel(slow), "a request is stopped once");
+    ui_event_fetch_progress(slow, true, 900000, 1000000);
+    ui_event_fetch(slow, 200, "late", 4, "");
+    check(fetched_told == 2 && fetched_status == 0, "a stopped request says nothing");
+}
+
 void network() {
     Ui runtime;
     ui_init(&runtime, record);
@@ -446,7 +513,7 @@ void network() {
     check(mutation_count == 1 && mutation_kinds[0] == 10 && mutation_befores[0] == 7 &&
           strcmp(mutation_texts[0], "https://example.com/a") == 0, "a fetch command: URL, method, headers, body, timeout, file");
     int request = mutation_ids[0];
-    check(ui_event_fetch(request, 200, "hello", "Content-Type: text/plain"), "the answer");
+    check(ui_event_fetch(request, 200, "hello", 5, "Content-Type: text/plain"), "the answer");
     check(fetched_status == 200 && strcmp(fetched, "hello") == 0, "status and body");
     free(fetched);
     ui_fetch(FetchRequest{url: "https://nowhere.invalid"}, void(FetchResult r) {
@@ -454,11 +521,65 @@ void network() {
         fetched = ui_copy(r.error);
     });
     ui_frame();
-    ui_event_fetch(mutation_ids[0], 0, "no such host", null);
+    ui_event_fetch(mutation_ids[0], 0, "no such host", 12, null);
     check(fetched_status == 0 && strcmp(fetched, "no such host") == 0, "a failure");
     free(fetched);
     ui_fetch(FetchRequest{url: "https://example.com"}, void(FetchResult r) {});
+    fetch_bodies();
     ui_shutdown(); balanced("network leak");
+}
+
+*Fetched shown;
+int shown_renders;
+*Signal<int> shown_which;
+
+// use_fetch: loading, an answer, asking again, an error, another request and the unmount.
+void fetched_block() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui_mount() {
+        shown_which = use_signal<int>(0);
+        int which = shown_which.get();
+        if (which < 3) {
+            Row(Style{}, void() {
+                shown = use_fetch(FetchRequest{url: which == 0 ? "https://example.com/a" : which == 1 ? "https://example.com/b" : null});
+                shown_renders++;
+            });
+        }
+    }
+    ui_frame();
+    int first = mutation_ids[mutation_count - 1];
+    check(shown.loading && !shown.ok && shown.body == null && shown.error == null, "it loads first");
+    ui_event_fetch(first, 200, "one", 3, "A: b");
+    ui_frame();
+    check(!shown.loading && shown.ok && strcmp(shown.body, "one") == 0 && shown.length == 3 && shown_renders == 2, "its answer renders the block");
+    shown.reload();
+    ui_frame();
+    int again = mutation_ids[mutation_count - 1];
+    check(again != first && shown.loading && strcmp(shown.body, "one") == 0, "asked again, what there was stays");
+    ui_event_fetch(again, 500, "oops", 4, "");
+    ui_frame();
+    check(!shown.loading && strcmp(shown.error, "HTTP 500") == 0 && strcmp(shown.body, "one") == 0, "an error keeps it too");
+    shown.reload();
+    ui_frame();
+    ui_event_fetch(mutation_ids[mutation_count - 1], 200, "two", 3, "");
+    ui_frame();
+    check(shown.error == null && strcmp(shown.body, "two") == 0, "and the next answer clears the error");
+    // Another request, stopped by the one after it; a null one sends nothing.
+    shown_which.set(1);
+    ui_frame();
+    int other = mutation_ids[mutation_count - 1];
+    check(shown.loading && shown.body == null, "another request starts afresh");
+    shown_which.set(2);
+    ui_frame();
+    check(!shown.loading && !ui_event_fetch(other, 200, "late", 4, ""), "a null url sends nothing, and the one before is stopped");
+    shown_which.set(1);
+    ui_frame();
+    other = mutation_ids[mutation_count - 1];
+    shown_which.set(3);
+    ui_frame();
+    check(!ui_event_fetch(other, 200, "late", 4, ""), "the unmount stops it");
+    ui_shutdown(); balanced("use_fetch leak");
 }
 
 string cached_seen;
@@ -492,7 +613,7 @@ void cached_files() {
     ui_cache_path("https://example.com/art/atlas.webp?v=2", &file);
     check(String_ends_with(&file, "-atlas.webp") == 1, "the cached file keeps the URL's name");
     fs_write_text(file.data, "RIFF");
-    check(ui_event_fetch(request, 200, "", ""), "downloaded");
+    check(ui_event_fetch(request, 200, "", 0, ""), "downloaded");
     ui_frame();
     check(cached_seen != null && strcmp(cached_seen, file.data) == 0 && cached_waiting == 1, "the path, to both");
     // From the cache: right away, no download.
@@ -501,7 +622,7 @@ void cached_files() {
     // A failed download gives null and leaves no file.
     ui_cached_file("https://example.com/missing.png", void(string path) { if (path == null) { cached_failed++; } });
     ui_frame();
-    ui_event_fetch(mutation_ids[mutation_count - 1], 404, "", "");
+    ui_event_fetch(mutation_ids[mutation_count - 1], 404, "", 0, "");
     check(cached_failed == 1, "a 404 is null");
     // Pending at the stop: null.
     cached_which.set(1);

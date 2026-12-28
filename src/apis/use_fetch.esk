@@ -1,0 +1,107 @@
+// use_fetch: a request a block shows, with whether it is loading, its error and asking again.
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// What a block's request has. `loading` while one is under way; `ok` once there is an answer with
+// a 2xx status, whose `body` (`length` bytes in `data`) and `headers` stay while it is asked
+// again; `error` why the last one failed ("HTTP 404" for an answer that is not 2xx), else null.
+// The strings are the block's until the next answer.
+struct Fetched {
+    bool loading; bool ok; int status; string body; string headers; string error; *uint8 data; int64 length;
+    int request; uint64 key; bool asked; FetchRequest again; *Signal<int> version;
+}
+
+// `hash` with the bytes of `text` in it (internal).
+uint64 _ui_fetched_hash(uint64 hash, string text) {
+    for (int64 i = 0; text != null && text[i] != 0; i++) { hash = (hash ^ (uint64)(uint8)text[i]) * 1099511628211; }
+    return (hash ^ (uint64)255) * 1099511628211;
+}
+
+// Frees the answer (internal).
+void _ui_fetched_clear(*Fetched self) {
+    free(self.body); free(self.headers); free(self.error);
+    self.body = null; self.headers = null; self.error = null; self.data = null; self.length = 0;
+}
+
+// Frees the kept copy of the request (internal).
+void _ui_fetched_forget(*Fetched self) {
+    free(self.again.url); free(self.again.method); free(self.again.headers); free(self.again.body);
+    self.again = FetchRequest{};
+}
+
+// Ask again (a retry, a pull to refresh): `loading` until the answer comes, and what there is
+// stays. A request under way goes on.
+void Fetched_reload(*Fetched self) {
+    if (self.request != 0 || self.again.url == null) { return; }
+    _ui_fetched_send(self);
+    self.version.set(self.version.value + 1);
+}
+
+// Sends the kept request (internal).
+void _ui_fetched_send(*Fetched self) {
+    self.loading = true;
+    self.request = ui_fetch(self.again, void(FetchResult r) {
+        self.request = 0;
+        self.loading = false;
+        self.status = r.status;
+        bool ok = r.status >= 200 && r.status < 300;
+        if (ok) {
+            _ui_fetched_clear(self);
+            self.body = _ui_copy_bytes(r.body, r.length);
+            self.data = (*uint8)self.body;
+            self.length = r.length;
+            self.headers = ui_copy(r.headers);
+            self.ok = true;
+        } else {
+            free(self.error);
+            if (r.status == 0) { self.error = ui_copy(r.error); }
+            else {
+                String why;
+                String_appendf(&why, "HTTP %d", r.status);
+                self.error = why.data;
+            }
+        }
+        self.version.set(self.version.value + 1);
+    });
+}
+
+// The answer to `request` for this block, which renders again when it changes. It is sent on the
+// first render, and again when its url, method, headers or body change (what the earlier one had
+// goes then); a null url sends nothing. The block's unmount stops it. For what a screen reads:
+// send a form or a file with ui_fetch, from the handler that asks for it.
+*Fetched use_fetch(FetchRequest request) {
+    static int tag;
+    *Slot slot = ui_slot(18, &tag);
+    *Fetched self = (*Fetched)slot.data;
+    if (self == null) {
+        self = alloc<Fetched>(1);
+        self.version = signal_new<int>(0);
+        slot.data = self;
+        slot.dispose = void() {
+            if (self.request != 0) { ui_fetch_cancel(self.request); }
+            _ui_fetched_clear(self);
+            _ui_fetched_forget(self);
+            self.version.free();
+            free(self);
+        };
+    }
+    self.version.get();
+    uint64 key = _ui_fetched_hash(14695981039346656037, request.url);
+    key = _ui_fetched_hash(key, request.method);
+    key = _ui_fetched_hash(key, request.headers);
+    key = _ui_fetched_hash(key, request.body);
+    if (self.asked && self.key == key) { return self; }
+    if (self.request != 0) { ui_fetch_cancel(self.request); }
+    self.request = 0;
+    self.asked = true;
+    self.key = key;
+    self.loading = false; self.ok = false; self.status = 0;
+    _ui_fetched_clear(self);
+    _ui_fetched_forget(self);
+    if (request.url == null) { return self; }
+    self.again = FetchRequest{url: ui_copy(request.url), timeout_ms: request.timeout_ms};
+    if (request.method != null) { self.again.method = ui_copy(request.method); }
+    if (request.headers != null) { self.again.headers = ui_copy(request.headers); }
+    if (request.body != null) { self.again.body = ui_copy(request.body); }
+    _ui_fetched_send(self);
+    return self;
+}

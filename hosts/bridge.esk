@@ -77,11 +77,21 @@ void ui_report_insets(int top, int right, int bottom, int left, int keyboard) {
 }
 
 // A fetch finished: its status (0 when it failed, `body` the error), body and headers.
-void ui_dispatch_fetch(int request, int status, string body, string headers) {
+// `body` has `length` bytes and a zero after them.
+void ui_dispatch_fetch(int request, int status, string body, int length, string headers) {
     if (!app_active) { return; }
-    ui_event_fetch(request, status, body == null ? "" : body, headers);
+    ui_event_fetch(request, status, body == null ? "" : body, body == null ? 0 : (int64)length, headers);
     if (ui_needs_frame()) { ui_host_schedule(); }
 }
+// A fetch sent (receiving 0) or received (1) `done` bytes of `total` (0: not known).
+void ui_dispatch_fetch_progress(int request, int receiving, double done, double total) {
+    if (!app_active) { return; }
+    ui_event_fetch_progress(request, receiving != 0, (int64)done, (int64)total);
+    if (ui_needs_frame()) { ui_host_schedule(); }
+}
+// How many bytes a fetch sends, and those bytes: the host frees them.
+int ui_request_body_size(int request) { return app_active ? (int)ui_fetch_body_size(request) : 0; }
+*uint8 ui_request_body(int request) { return app_active ? ui_fetch_body_take(request) : null; }
 
 // The app's data directory (ui_data_dir); hosts report it before ui_start.
 void ui_report_data_dir(string path) { ui_set_data_dir(path); }

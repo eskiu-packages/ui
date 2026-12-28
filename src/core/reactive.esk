@@ -221,6 +221,7 @@ string ui_hook_name(int kind) {
     if (kind == 15) { return "use_gamepad"; }
     if (kind == 16) { return "use_gamepad_button"; }
     if (kind == 17) { return "use_focus_navigation"; }
+    if (kind == 18) { return "use_fetch"; }
     return "use_string";
 }
 

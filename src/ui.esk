@@ -62,6 +62,7 @@ import "apis/actions.esk";
 import "apis/storage.esk";
 import "apis/device.esk";
 import "apis/network.esk";
+import "apis/use_fetch.esk";
 // Updates of the assets without a store release, in a build with [updates] only (the ui tool
 // defines UI_UPDATES and the bundle's URL and key).
 #ifdef UI_UPDATES
