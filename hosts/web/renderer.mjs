@@ -14,6 +14,7 @@ export {applyLocale} from './access.mjs';
 import {createRing, frameOf, reveal, RING_CSS} from './input.mjs';
 export {startInput} from './input.mjs';
 import {scrollProp, layoutStops, moveTo, offsetOf, viewportOf, contentOf} from './scroll.mjs';
+import {textProp, showRuns} from './richtext.mjs';
 import {createUpdates} from './updates.mjs';
 
 // Style.font: a font file loaded once as its own family, with the system font behind it while
@@ -56,6 +57,7 @@ export function uiDispatch(app, id, generation, kind = 1, text = null, value = 0
   if (kind === 1) app._ui_dispatch(id, generation);
   else if (kind === 2) withStrings(app, [text], t => app._ui_dispatch_text(id, generation, t));
   else if (kind === 21) withStrings(app, [text], t => app._ui_dispatch_submit(id, generation, t));
+  else if (kind === 26) withStrings(app, [text], t => app._ui_dispatch_link(id, generation, t));
   else if (kind === 22) app._ui_dispatch_image(id, generation, value);
   else if (kind === 3) app._ui_dispatch_focus(id, generation, value);
   else if (kind === 4) app._ui_dispatch_toggle(id, generation, value);
@@ -407,7 +409,7 @@ export function createHost(root, dispatch, views = {}) {
     const container = CONTAINERS.has(kindOf(node));
     const px = v => v ? `${v}px` : '';
     const s = node.style;
-    if (styleProp(node, code, value) || scrollProp(node, code, value) || ring.prop(node, code, value, cssColor)) return;
+    if (styleProp(node, code, value) || textProp(node, code, value) || scrollProp(node, code, value) || ring.prop(node, code, value, cssColor)) return;
     switch (code) {
       case 1: if (container) s.gap = `${value}px`; break;
       case 2: case 73: case 74: case 75: case 76:
@@ -745,6 +747,7 @@ export function createHost(root, dispatch, views = {}) {
         else if (m.op === 11) natives.get(m.id)?.set?.(m.name, m.text);
         else if (m.op === 9 && m.kind === 5) node.style.fontFamily = m.text ? fontFamily(m.text) : '';
         else if (m.op === 9 && (m.kind === 6 || m.kind === 7)) gridTracks(node, m.kind, m.text);
+        else if (m.op === 9 && m.kind === 10) showRuns(node, m.text, {cssColor, fontFamily, press: link => dispatch(...ids(node), 26, link)});
         else if (m.op === 9 && m.kind === 8) aria(node, 'aria-valuetext', m.text || null);
         else if (m.op === 9 && m.kind === 9) aria(node, 'aria-description', m.text || null);
         else if (m.op === 9) {
