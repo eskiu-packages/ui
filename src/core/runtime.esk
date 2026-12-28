@@ -138,7 +138,12 @@ struct Ui {
     ScrollOptions next_scroll;
     fn(ScrollPosition)->void next_on_scroll;
     bool has_next_on_scroll;
+    fn()->void next_on_end;
+    bool has_next_on_end;
+    int next_end_before;
     List<_ScrollMove> scroll_moves;
+    // A list's rows were laid out other than estimated: it renders again before it shows.
+    bool relist;
     // Destructors for the next element (ui_own).
     List<fn()->void> next_owned;
     // The RefreshControl for the next Scroll or FlatList.
@@ -681,6 +686,7 @@ bool _ui_dispatch_now(*Event event) {
         if (node.has_on_scroll) {
             node.on_scroll(ScrollPosition{event.value < 0 ? 0 : event.value, event.extra, event.width > 0 ? event.width : event.extra});
         }
+        if (node.has_on_end) { _ui_scroll_end(node, event.value, event.extra, event.width > 0 ? event.width : event.extra); }
         if (!node.virtual) { return true; }
         // A new window only after the view moved a row's height or was resized: the overscan
         // covers what is between.
@@ -689,7 +695,8 @@ bool _ui_dispatch_now(*Event event) {
         node.viewport = event.extra;
         int moved = node.scroll_offset - node.rendered_offset;
         if (moved < 0) { moved = -moved; }
-        if (resized || moved >= node.row_height) { _ui_schedule(node); }
+        _ui_list_scrolled(node, event.width);
+        if (resized || moved >= _ui_list_step(node)) { _ui_schedule(node); }
         return true;
     }
     if (event.kind == 4 && node.kind == 9) {
@@ -732,6 +739,7 @@ void ui_shutdown() {
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); }
     if (ui.has_next_on_scroll) { ui_release_scroll(ui.next_on_scroll); }
+    if (ui.has_next_on_end) { ui_release_closure(ui.next_on_end); }
     for (i in 0..ui.scroll_moves.size) { free(ui.scroll_moves.data[i].test_id); }
     ui.scroll_moves.free();
     ui.timers.free();

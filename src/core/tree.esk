@@ -76,8 +76,9 @@ struct Node {
     bool virtual;
     bool refreshable;   // a scroll that has had a RefreshControl since it was made (kind 6)
     int row_count;
-    int row_height;
+    int row_height;     // 0: the content's
     int header_height;
+    *_ListState list;
     *List<int> section_sizes;
     fn(int)->void on_item;
     fn(int, int)->void on_cell;
@@ -119,6 +120,12 @@ struct Node {
     // ui_on_scroll's handler.
     fn(ScrollPosition)->void on_scroll;
     bool has_on_scroll;
+    // ui_on_end_reached's handler, how near the end it runs (points, -1: the length shown) and
+    // the length of the content it ran for (a list's items), -1 once away from the end.
+    fn()->void on_end;
+    bool has_on_end;
+    int end_before;
+    int end_at;
     // Style.value and Style.hint, for a screen reader.
     string value;
     string hint;
@@ -422,6 +429,8 @@ void ui_unmount(*Node node) {
         if (node.has_on_submit) { ui_release_text(node.on_submit); }
         if (node.has_on_image) { ui_release_bool(node.on_image); }
         if (node.has_on_scroll) { ui_release_scroll(node.on_scroll); }
+        if (node.has_on_end) { ui_release_closure(node.on_end); }
+        if (node.list != null) { node.list.heights.free(); free(node.list); }
         if (node.kind == 15) { ui_release_int(node.on_value); }
         if (node.boundary != null) { _ui_free_boundary(node.boundary); }
         node.slots.free(); node.children.free(); node.emitted.free(); node.owned.free();
@@ -439,11 +448,12 @@ struct _SliderExtra { int value; int min; int max; fn(int)->void on_change; }
 struct _RefreshExtra { bool refreshing; fn()->void on_refresh; }
 
 // What a virtualized list adds to its scroll (internal).
-struct _ListExtra { int count; int item_height; int header_height; *List<int> sizes;
+struct _ListExtra { int count; int item_height; int header_height; *List<int> sizes; ListOptions options;
     fn(int)->void on_item; fn(int, int)->void on_cell; }
 
-// A move ui_scroll_to asked for (internal).
-struct _ScrollMove { string test_id; int offset; bool animated; }
+// A move ui_scroll_to asked for, to `item` of a list when it is not negative; or, without a
+// test_id, one a list makes itself (internal).
+struct _ScrollMove { string test_id; int offset; bool animated; int item; int node; int generation; }
 
 // What an input element adds to an element: set by TextInput before ui_element.
 struct InputExtra { fn(string)->void on_text; fn(bool)->void on_focus; bool has_on_focus;
@@ -487,6 +497,7 @@ bool _ui_same_element(*Node old, bool refresh) {
         refresh = true;
         ui.next_refresh = null;
     }
+    ui_require(kind == 6 || !ui.has_next_on_end, "ui_on_end_reached must come right before a scroll or a list");
     ui_require(kind == 6 || !ui.has_next_on_scroll, "ui_on_scroll must come right before a scroll or a list");
     ui_require(!refresh || !ui.next_scroll.horizontal, "a horizontal scroll has no RefreshControl");
     ui_require(parent != null, "element outside render");
@@ -614,6 +625,10 @@ bool _ui_same_element(*Node old, bool refresh) {
         if (node.has_on_scroll) {
             fn(ScrollPosition)->void old_scroll = node.on_scroll;
             ui_retire(void() { ui_release_scroll(old_scroll); });
+        }
+        if (node.has_on_end) {
+            fn()->void old_end = node.on_end;
+            ui_retire(void() { ui_release_closure(old_end); });
         }
         if (kind == 15) {
             fn(int)->void old_value = node.on_value;
@@ -820,7 +835,12 @@ bool _ui_same_element(*Node old, bool refresh) {
         ui.next_scroll = ScrollOptions{};
         ui_prop(node, fresh, 99, scroll.paging ? -1 : (scroll.snap > 0 ? scroll.snap : 0), 0);
         ui_prop(node, fresh, 100, scroll.hide_indicator ? 1 : 0, 0);
-        if (node.has_on_scroll && !ui.has_next_on_scroll && !node.virtual) { _ui_emit(8, node, 0); }
+        if ((node.has_on_scroll || node.has_on_end) && !ui.has_next_on_scroll && !ui.has_next_on_end && !node.virtual) { _ui_emit(8, node, 0); }
+        if (fresh || !node.has_on_end) { node.end_at = -1; }
+        node.has_on_end = ui.has_next_on_end;
+        node.on_end = ui.next_on_end;
+        node.end_before = ui.next_end_before;
+        ui.has_next_on_end = false;
         node.has_on_scroll = ui.has_next_on_scroll;
         node.on_scroll = ui.next_on_scroll;
         ui.has_next_on_scroll = false;
@@ -854,10 +874,11 @@ bool _ui_same_element(*Node old, bool refresh) {
         node.row_height = list.item_height;
         node.header_height = list.header_height;
         node.section_sizes = list.sizes;
+        _ui_list_given(node, list.options);
         node.on_item = list.on_item;
         node.on_cell = list.on_cell;
     }
-    if (kind == 4 || kind == 5 || kind == 8 || kind == 9 || kind == 12 || kind == 15 || node.virtual || node.has_on_scroll) { _ui_emit(7, node, 0); }
+    if (kind == 4 || kind == 5 || kind == 8 || kind == 9 || kind == 12 || kind == 15 || node.virtual || node.has_on_scroll || node.has_on_end) { _ui_emit(7, node, 0); }
     if (text != null && (node.text == null || strcmp(text, node.text) != 0)) {
         string previous = node.text;
         if (previous != null) { ui_retire(void() { free(previous); }); }

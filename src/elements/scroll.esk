@@ -32,15 +32,49 @@ void ui_on_scroll(escaping fn(ScrollPosition)->void handler) {
     ui.has_next_on_scroll = true;
 }
 
+// For the scroll or list right after it: `handler` runs when it gets near its end (`before`
+// points from it; -1: the length it shows), to load more. Once for a content's length (a
+// list's number of items), and again when it comes back after going away from the end.
+void ui_on_end_reached(escaping fn()->void handler, int before = -1) {
+    if (ui.has_next_on_end) { ui_release_closure(ui.next_on_end); }
+    ui.next_on_end = handler;
+    ui.next_end_before = before;
+    ui.has_next_on_end = true;
+}
+
+// A scroll with a handler for its end is at `offset`: runs it when it is near (internal).
+void _ui_scroll_end(*Node node, int offset, int viewport, int content) {
+    if (viewport <= 0) { return; }
+    int before = node.end_before < 0 ? viewport : node.end_before;
+    int left = content - viewport - offset;
+    // Well away from the end, not just over the line: a list's length changes as rows are laid out.
+    if (left > before + viewport) { node.end_at = -1; }
+    if (left > before) { return; }
+    int length = node.virtual ? _ui_list_items(node) : content;
+    if (node.end_at == length) { return; }
+    node.end_at = length;
+    node.on_end();
+}
+
 // Moves the scroll or list with `test_id` to `offset` points from its start (past the end: to
 // the end), once the next frame has rendered. Nothing when there is none.
 void ui_scroll_to(string test_id, int offset, bool animated = true) {
     if (test_id == null) { return; }
-    ui.scroll_moves.push(_ScrollMove{ui_copy(test_id), offset < 0 ? 0 : offset, animated});
+    ui.scroll_moves.push(_ScrollMove{ui_copy(test_id), offset < 0 ? 0 : offset, animated, -1});
 }
 
+// Past the end of any scroll (internal).
+const int kScrollEnd = 1000000000;
+
 // ui_scroll_to for the end of the scroll: a chat's last message.
-void ui_scroll_to_end(string test_id, bool animated = true) { ui_scroll_to(test_id, 1000000000, animated); }
+void ui_scroll_to_end(string test_id, bool animated = true) { ui_scroll_to(test_id, kScrollEnd, animated); }
+
+// Moves the list with `test_id` so that `item` is at its top (React Native's scrollToIndex). In a
+// SectionList headers count as items too.
+void ui_scroll_to_item(string test_id, int item, bool animated = true) {
+    if (test_id == null) { return; }
+    ui.scroll_moves.push(_ScrollMove{ui_copy(test_id), 0, animated, item < 0 ? 0 : item});
+}
 
 // The scroll with `test_id` at or under `node`, the screens that do not show left out, or
 // null (internal).
@@ -58,8 +92,12 @@ void ui_scroll_to_end(string test_id, bool animated = true) { ui_scroll_to(test_
 void _ui_scroll_frame() {
     for (i in 0..ui.scroll_moves.size) {
         _ScrollMove move = ui.scroll_moves.data[i];
-        *Node node = _ui_scroll_named(ui.root, move.test_id);
+        *Node node = null;
+        if (move.test_id != null) { node = _ui_scroll_named(ui.root, move.test_id); }
+        else if (ui.generations.data[move.node] == move.generation) { node = ui.by_id.data[move.node]; }
         if (node != null) {
+            if (move.item >= 0 && node.virtual) { move.offset = _ui_list_offset(node, move.item); }
+            if (node.virtual && move.test_id != null) { node.list.to_end = move.item < 0 && move.offset == kScrollEnd; }
             String id;
             String to;
             String_appendf(&id, "%d", node.id);

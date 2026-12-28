@@ -53,6 +53,106 @@ void section_list() {
     ui_shutdown(); sections.free(); balanced("section list leak");
 }
 
+int ends;
+
+*Signal<int> item_count;
+
+// The host's part: each mounted row of `list` is laid out, `tall` points high.
+void lay_rows(*Node list, int tall) {
+    int y = 0;
+    for (i in 0..list.children.size) {
+        *Node cell = list.children.data[i];
+        if (cell.has_on_layout) { ui_event_layout(cell.id, cell.generation, 0, y, 300, tall, 0, y); }
+        y += cell.has_on_layout ? tall : (int)cell.props[5];
+    }
+}
+
+// Where the row with `row` in its key is, with each row laid out `tall` points high.
+int row_place(*Node list, int row, int tall) {
+    int y = 0;
+    for (i in 0..list.children.size) {
+        *Node cell = list.children.data[i];
+        if (cell.key.value == row) { return y; }
+        y += cell.has_on_layout ? tall : (int)cell.props[5];
+    }
+    return -1;
+}
+
+void growing_list() {
+    Ui runtime;
+    ends = 0;
+    ui_init(&runtime, record);
+    ui_mount() {
+        item_count = use_signal<int>(100);
+        ui_on_end_reached(void() { ends++; });
+        FlatListWith(Style{height: 400, test_id: "rows"}, ListOptions{estimated_height: 50}, item_count.get(),
+            void(int i) { text_number(i); });
+    }
+    ui_frame();
+    *Node list = ui.root.children.data[0];
+    check(list.children.data[0].props[5] == 0 && list.children.data[0].has_on_layout, "a row has its content's height");
+    lay_rows(list, 20); ui_frame();
+    check(list.children.size > 16, "rows shorter than estimated: more of them");
+    int rounds = 0;
+    do { lay_rows(list, 20); rounds++; } while (ui_frame() && rounds < 10);
+    check(rounds < 6, "once all are laid out, nothing renders");
+
+    // Far down, past rows never laid out: the ones that show stay where they are.
+    ui_event_scroll(list.id, list.generation, 3000, 400, 4000); ui_frame();
+    int first = (int)list.children.data[1].key.value;
+    int shown = first + 6;
+    int before = row_place(list, shown, 50);
+    lay_rows(list, 80); ui_frame();
+    int after = row_place(list, shown, 80);
+    // The row cut by the top edge grows; what is under it moves by that alone.
+    check(before == 3020 && after == 3050, "the place shown stays");
+    check(list.list.drift != 0, "the top spacer took the difference");
+
+    // Up to the top: rows go back to their places and the scroll with them.
+    ui_event_scroll(list.id, list.generation, 100, 400, 4000); ui_frame();
+    check(list.list.drift == 0 && list.scroll_offset == 250 && count_prop(10, 15) == 1, "the drift goes");
+    ui_event_scroll(list.id, list.generation, 0, 400, 4000); ui_frame();
+    check(list.children.data[0].key.value == 0, "at the top there is no spacer");
+
+    ui_scroll_to_item("rows", 2, false); ui_frame();
+    check(count_prop(10, 15) == 1, "a move to an item");
+    check(_ui_list_offset(list, 2) == 40, "to where it starts");
+
+    ends = 0;
+    ui_event_scroll(list.id, list.generation, 3500, 400, 4000);
+    ui_event_scroll(list.id, list.generation, 3520, 400, 4000);
+    check(ends == 1, "the end is reached once");
+    item_count.set(120); ui_frame();
+    ui_event_scroll(list.id, list.generation, 3600, 400, 4100);
+    check(ends == 2, "and again with more items");
+    ui_event_scroll(list.id, list.generation, 100, 400, 4100);
+    ui_event_scroll(list.id, list.generation, 3700, 400, 4100);
+    check(ends == 3, "and after going away");
+    item_count.set(3); ui_frame();
+    check(list.children.size == 3 && list.list.heights.size <= 3, "fewer items");
+    ui_shutdown(); balanced("growing list leak");
+}
+
+void column_list() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui_mount() {
+        FlatListWith(Style{height: 200}, ListOptions{item_height: 40, columns: 3, gap: 10}, 100, void(int i) { text_number(i); });
+    }
+    ui_frame();
+    *Node list = ui.root.children.data[0];
+    // 34 rows of 50 points, the last without its gap.
+    check(list.children.size == 11, "rows of three: a viewport's, the overscan and the spacer");
+    *Node row = list.children.data[1];
+    check(row.props[5] == 50, "a row takes its gap");
+    check(row.children.data[0].children.size == 3 && text_is(row.children.data[0].children.data[0].children.data[0], 3), "item 3 starts row 1");
+    ui_event_scroll(list.id, list.generation, 1490, 200, 1690); ui_frame();
+    *Node last = list.children.data[list.children.size - 1];
+    check(last.children.data[0].children.size == 1 && last.props[5] == 40, "the last row has one item and no gap");
+    check(list.children.data[0].props[5] == 24 * 50, "the rows before it are a spacer");
+    ui_shutdown(); balanced("column list leak");
+}
+
 *Signal<bool> loading;
 
 int refreshes;

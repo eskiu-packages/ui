@@ -214,6 +214,7 @@ void ui_drop_staged() {
     ui.next_refresh = null;
     ui.next_scroll = ScrollOptions{};
     if (ui.has_next_on_scroll) { ui_release_scroll(ui.next_on_scroll); ui.has_next_on_scroll = false; }
+    if (ui.has_next_on_end) { ui_release_closure(ui.next_on_end); ui.has_next_on_end = false; }
     ui.next_view_type = null;
     _ui_free_pairs(&ui.next_native_props);
     ui_run_owned(&ui.next_owned);

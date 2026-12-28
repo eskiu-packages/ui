@@ -2,75 +2,300 @@
 // Part of <ui> (src/ui.esk imports every part; they are not imported alone).
 
 // Virtual lists. The rows near the viewport are mounted, `kOverscan` rows each side, and
-// spacers stand for the rest, so a list of any length costs the same to render. Rows have
-// a fixed height (React Native's getItemLayout); the list scrolls like a Scroll.
+// spacers stand for the rest, so a list of any length costs the same to render. A row's
+// height is given (React Native's getItemLayout) or its content's: then the host tells it once
+// laid out, and until then it counts as `estimated_height`. The list scrolls like a Scroll.
 const int kOverscan = 5;
+const int kEstimated = 48;
 
-// The rows from `start` to `end` (exclusive) of a FlatList, each in a keyed cell.
-void ui_list_rows(*Node list) {
-    int h = list.row_height;
+// How a FlatListWith shows its items:
+// - item_height: every item's height in points; 0: each its content's.
+// - estimated_height: about how tall an item is, for the ones not laid out yet (0: 48). The
+//   closer, the steadier the scroll bar.
+// - columns: how many items side by side, equally wide (0 or 1: one).
+// - gap: points between items, both ways.
+struct ListOptions { int item_height; int estimated_height; int columns; int gap; }
+
+// What a virtual list keeps between renders (internal).
+struct _ListState {
+    ListOptions options;
+    // Each row's height as laid out, plus 1 (0: not yet); a SectionList's headers are rows too.
+    List<int> heights;
+    // A row that turned out not to be as estimated, above the ones that show, does not move
+    // them: the top spacer takes the difference. This is how far below its place each row is.
+    int drift;
+    // Going to its end, which moves while the last rows are laid out.
+    bool to_end;
+    int last_offset;
+}
+
+// The options of a list's element (internal).
+void _ui_list_given(*Node list, ListOptions options) {
+    if (list.list == null) { list.list = alloc<_ListState>(1); }
+    *_ListState state = list.list;
+    if (state.options.columns != options.columns) { state.heights.size = 0; state.drift = 0; }
+    state.options = options;
+    int rows = _ui_list_count(list);
+    if (state.heights.size > rows) { state.heights.size = rows; }
+}
+
+// How many items a list has, a SectionList's headers too (internal).
+int _ui_list_items(*Node list) {
+    if (list.section_sizes == null) { return list.row_count; }
+    int count = list.section_sizes.size;
+    for (s in 0..list.section_sizes.size) { count += list.section_sizes.data[s]; }
+    return count;
+}
+
+int _ui_list_columns(*Node list) { return list.list.options.columns > 1 ? list.list.options.columns : 1; }
+
+int _ui_list_count(*Node list) {
+    int columns = _ui_list_columns(list);
+    return (_ui_list_items(list) + columns - 1) / columns;
+}
+
+// How far the list scrolls before its rows are looked at again (internal).
+int _ui_list_step(*Node list) {
+    return list.row_height > 0 ? list.row_height : list.list.options.estimated_height;
+}
+
+// The height of `row`, with the gap after it: `given`, else as laid out, else the estimate.
+int _ui_list_height(*Node list, int row, int given) {
+    int gap = list.list.options.gap;
+    if (given > 0) { return given + gap; }
+    *List<int> heights = &list.list.heights;
+    if (row < heights.size && heights.data[row] > 0) { return heights.data[row] - 1; }
+    return list.list.options.estimated_height + gap;
+}
+
+// The row of a FlatList at `offset` points from its start, and in `top` where it is.
+int _ui_list_at(*Node list, int rows, int offset, *int top) {
+    int row = 0;
+    int y = 0;
+    int each = _ui_list_height(list, 2147483647, list.row_height);
+    if (list.row_height <= 0) {
+        while (row < list.list.heights.size && row < rows) {
+            int h = _ui_list_height(list, row, 0);
+            if (y + h > offset) { *top = y; return row; }
+            y += h;
+            row++;
+        }
+    }
+    int more = offset > y ? (offset - y) / each : 0;
+    if (more > rows - row) { more = rows - row; }
+    *top = y + more * each;
+    return row + more;
+}
+
+// Where a FlatList's `row` starts, in points.
+int _ui_list_top(*Node list, int row) {
+    int each = _ui_list_height(list, 2147483647, list.row_height);
+    if (list.row_height > 0) { return row * each; }
+    int y = 0;
+    int known = row < list.list.heights.size ? row : list.list.heights.size;
+    for (i in 0..known) { y += _ui_list_height(list, i, 0); }
+    return y + (row - known) * each;
+}
+
+// The offset that puts `item` at the top (internal).
+int _ui_list_offset(*Node list, int item) {
+    int count = _ui_list_items(list);
+    if (item >= count) { item = count > 0 ? count - 1 : 0; }
+    int top = 0;
+    if (list.section_sizes == null) { top = _ui_list_top(list, item / _ui_list_columns(list)); }
+    else {
+        int row = 0;
+        for (s in 0..list.section_sizes.size) {
+            for (int i = -1; i < list.section_sizes.data[s] && row < item; i++) {
+                top += _ui_list_height(list, row, i < 0 ? list.header_height : list.row_height);
+                row++;
+            }
+        }
+    }
+    top += list.list.drift;
+    return top > 0 ? top : 0;
+}
+
+// The host laid out `row`, which was rendered `top` points from the start of the content.
+void _ui_list_measured(*Node list, int row, int top, int height) {
+    *_ListState state = list.list;
+    while (state.heights.size <= row) { state.heights.push(0); }
+    if (state.heights.data[row] == height + 1) { return; }
+    int before = _ui_list_height(list, row, 0);
+    state.heights.data[row] = height + 1;
+    if (state.to_end) { ui.scroll_moves.push(_ScrollMove{null, kScrollEnd, false, -1, list.id, list.generation}); }
+    if (before == height) { return; }
+    if (top + before <= list.scroll_offset) { state.drift -= height - before; }
+    ui.relist = true;
+    _ui_schedule(list);
+}
+
+// The rest of a frame: the hosts lay a commit out before it shows, so the rows that were not
+// as estimated are put right in the same one. For a host's tick, after ui_frame.
+void ui_settle_lists() {
+    for (int i = 0; i < 4 && ui.relist && ui_needs_frame(); i++) { ui.relist = false; ui_frame(); }
+    ui.relist = false;
+}
+
+// The list moved (internal).
+void _ui_list_scrolled(*Node list, int content) {
+    *_ListState state = list.list;
+    int rows = _ui_list_count(list);
+    bool laid = list.row_height > 0 || (rows > 0 && state.heights.size == rows && state.heights.data[rows - 1] > 0);
+    // At the end with its last row laid out, or the user went back up.
+    if (list.scroll_offset < state.last_offset || (laid && content - list.viewport - list.scroll_offset <= 1)) { state.to_end = false; }
+    state.last_offset = list.scroll_offset;
+}
+
+// The top spacer cannot take the drift: the rows go where they belong, and the scroll with
+// them. Where the window starts, `top`, is from the start of the rows.
+void _ui_list_settle(*Node list, int top) {
+    int drift = list.list.drift;
+    if (drift == 0 || (top > 0 && top + drift > 0)) { return; }
+    list.list.drift = 0;
+    list.scroll_offset = list.scroll_offset > drift ? list.scroll_offset - drift : 0;
+    list.list.last_offset = list.scroll_offset;
+    ui.scroll_moves.push(_ScrollMove{null, list.scroll_offset, false, -1, list.id, list.generation});
+}
+
+// A row's cell: told its height when its content gives it (internal).
+void _ui_list_cell(*Node list, Key key, int row, int top, int given, bool last, escaping fn()->void content) {
+    int gap = last ? 0 : list.list.options.gap;
+    if (given <= 0) { ui_on_layout(void(Frame frame) { _ui_list_measured(list, row, top, frame.height); }); }
+    Column(Style{key: key, gap: 0, height: given > 0 ? given + gap : 0, padding_bottom: gap}, content);
+}
+
+int _ui_list_viewport(*Node list) {
     int viewport = list.viewport > 0 ? list.viewport : (list.props[5] > 0 ? (int)list.props[5] : 400);
-    int first = list.scroll_offset / h;
-    int start = first - kOverscan < 0 ? 0 : first - kOverscan;
-    int end = first + viewport / h + 1 + kOverscan;
-    if (end > list.row_count) { end = list.row_count; }
-    if (start > end) { start = end; }
     list.rendered_offset = list.scroll_offset;
     list.rendered_viewport = viewport;
-    if (start > 0) { Row(Style{key: key(-1), gap: 0, height: start * h}, void() {}); }
+    return viewport;
+}
+
+// The rows of a FlatList near the viewport, each in a keyed cell.
+void ui_list_rows(*Node list) {
+    int viewport = _ui_list_viewport(list);
+    int rows = _ui_list_count(list);
+    // At the very start (a jump to the top, its bar) the rows are in their places.
+    if (list.scroll_offset == 0) { list.list.drift = 0; }
+    int top = 0;
+    int first = _ui_list_at(list, rows, list.scroll_offset - list.list.drift, &top);
+    int start = first - kOverscan < 0 ? 0 : first - kOverscan;
+    int y = _ui_list_top(list, start);
+    _ui_list_settle(list, y);
+    int low = list.scroll_offset - list.list.drift + viewport;
+    int end = first;
+    while (end < rows && top <= low) { top += _ui_list_height(list, end, list.row_height); end++; }
+    end = end + kOverscan > rows ? rows : end + kOverscan;
+    if (start > end) { start = end; }
+    int drift = list.list.drift;
+    if (start > 0) { Row(Style{key: key(-1), gap: 0, height: y + drift}, void() {}); }
+    int columns = _ui_list_columns(list);
     for (i in start..end) {
-        int index = i;
-        Column(Style{key: key(index), gap: 0, height: h}) { list.on_item(index); }
+        int row = i;
+        if (columns == 1) {
+            _ui_list_cell(list, key(row), row, y + drift, list.row_height, row == rows - 1, void() { list.on_item(row); });
+        } else {
+            _ui_list_cell(list, key(row), row, y + drift, list.row_height, row == rows - 1, void() { _ui_list_columns_row(list, row, columns); });
+        }
+        y += _ui_list_height(list, row, list.row_height);
     }
-    if (end < list.row_count) { Row(Style{key: key(-2), gap: 0, height: (list.row_count - end) * h}, void() {}); }
+    if (end < rows) {
+        int rest = _ui_list_top(list, rows) - y - list.list.options.gap;
+        Row(Style{key: key(-2), gap: 0, height: rest > 1 ? rest : 1}, void() {});
+    }
+}
+
+// The items of a row side by side.
+void _ui_list_columns_row(*Node list, int row, int columns) {
+    String tracks;
+    for (i in 0..columns) { String_append(&tracks, i == 0 ? "1fr" : " 1fr"); }
+    Column(Style{grid_columns: tracks.data, gap: list.list.options.gap, height: list.row_height}) {
+        for (c in 0..columns) {
+            int item = row * columns + c;
+            if (item < list.row_count) { Column(Style{key: key(item), gap: 0, height: list.row_height}) { list.on_item(item); } }
+        }
+    }
+    String_free(&tracks);
 }
 
 // A SectionList's headers and rows near the viewport: each section is a header row, then
 // its items. Cells are keyed by section and item.
 void ui_section_rows(*Node list) {
-    int viewport = list.viewport > 0 ? list.viewport : (list.props[5] > 0 ? (int)list.props[5] : 400);
-    int low = list.scroll_offset - kOverscan * list.row_height;
-    int high = list.scroll_offset + viewport + kOverscan * list.row_height;
-    list.rendered_offset = list.scroll_offset;
-    list.rendered_viewport = viewport;
+    int viewport = _ui_list_viewport(list);
+    int margin = kOverscan * _ui_list_step(list);
     int y = 0;
-    int skipped = 0;
+    int row = 0;
     int after = 0;
+    int skipped = 0;
+    bool started = false;
+    if (list.scroll_offset == 0) { list.list.drift = 0; }
+    int drift = list.list.drift;
+    int low = list.scroll_offset - drift - margin;
+    int high = list.scroll_offset - drift + viewport + margin;
     for (s in 0..list.section_sizes.size) {
         int section = s;
         for (int i = -1; i < list.section_sizes.data[s]; i++) {
             int item = i;
-            int h = item < 0 ? list.header_height : list.row_height;
+            int given = item < 0 ? list.header_height : list.row_height;
+            int h = _ui_list_height(list, row, given);
             if (y + h <= low) { skipped += h; }
             else if (y >= high) { after += h; }
             else {
-                if (skipped > 0) { Row(Style{key: key(-1), gap: 0, height: skipped}, void() {}); skipped = 0; }
+                if (!started) {
+                    started = true;
+                    _ui_list_settle(list, skipped);
+                    drift = list.list.drift;
+                    if (skipped > 0) { Row(Style{key: key(-1), gap: 0, height: skipped + drift}, void() {}); skipped = 0; }
+                }
                 int64 cell = ((int64)section << 32) | (int64)(item + 1);
-                Column(Style{key: key(cell), gap: 0, height: h}) { list.on_cell(section, item); }
+                _ui_list_cell(list, key(cell), row, y + drift, given, false, void() { list.on_cell(section, item); });
             }
             y += h;
+            row++;
         }
     }
     if (skipped > 0) { Row(Style{key: key(-1), gap: 0, height: skipped}, void() {}); }
     if (after > 0) { Row(Style{key: key(-2), gap: 0, height: after}, void() {}); }
 }
 
-// `count` rows of `item_height` points; render(i) emits row i's content.
+// `count` rows of `item_height` points (0: each its content's height); render(i) emits row
+// i's content.
 void FlatList(Style style, int count, int item_height, escaping fn(int)->void render UI_LOC) {
     UI_HERE
-    _ListExtra list = _ListExtra{count: count, item_height: item_height < 1 ? 1 : item_height, on_item: render};
+    _ui_flat_list(style, ListOptions{item_height: item_height}, count, render);
+}
+
+// A FlatList with options: columns, a gap between items, an estimate of their height.
+void FlatListWith(Style style, ListOptions options, int count, escaping fn(int)->void render UI_LOC) {
+    UI_HERE
+    _ui_flat_list(style, options, count, render);
+}
+
+ListOptions _ui_list_options(ListOptions options) {
+    if (options.estimated_height < 1) { options.estimated_height = kEstimated; }
+    if (options.item_height < 0) { options.item_height = 0; }
+    if (options.gap < 0) { options.gap = 0; }
+    return options;
+}
+
+void _ui_flat_list(Style style, ListOptions given, int count, escaping fn(int)->void render) {
+    ListOptions options = _ui_list_options(given);
+    _ListExtra list = _ListExtra{count: count > 0 ? count : 0, item_height: options.item_height, on_item: render, options: options};
     ui.next_list = &list;
     style.gap = 0;
     ui_element(6, style, null, void() { ui_list_rows(ui.builder); }, void() {}) {}
 }
 
 // Sections from `sizes` (the app keeps it alive), each a header of `header_height` and its
-// rows of `item_height`; render(section, -1) emits a header, render(section, i) row i.
+// rows of `item_height` (0: their content's height); render(section, -1) emits a header,
+// render(section, i) row i.
 void SectionList(Style style, *List<int> sizes, int header_height, int item_height,
     escaping fn(int, int)->void render UI_LOC) {
     UI_HERE
-    _ListExtra list = _ListExtra{item_height: item_height < 1 ? 1 : item_height, header_height: header_height,
-        sizes: sizes, on_cell: render};
+    ListOptions options = _ui_list_options(ListOptions{item_height: item_height});
+    _ListExtra list = _ListExtra{item_height: options.item_height, header_height: header_height > 0 ? header_height : 0,
+        sizes: sizes, on_cell: render, options: options};
     ui.next_list = &list;
     style.gap = 0;
     ui_element(6, style, null, void() { ui_section_rows(ui.builder); }, void() {}) {}

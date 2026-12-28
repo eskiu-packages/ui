@@ -374,6 +374,8 @@ export function createHost(root, dispatch, views = {}) {
       node.style.flexDirection = m.kind === 2 ? 'row' : 'column';
       node.style.gap = '8px';
       if (m.kind === 6) { node.style.overflow = 'auto'; node.style.flexShrink = '1'; scrolls.add(node); }
+      // The core keeps a virtual list's place itself; the native hosts have no anchoring either.
+      if (m.kind === 6) node.style.overflowAnchor = 'none';
     }
     if (m.kind === 5) node.type = 'text';
     // A word longer than its line breaks inside it rather than running out of the box.

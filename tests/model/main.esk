@@ -91,7 +91,7 @@ int main() {
     commands(); printf("PASS commands\n");
     links_and_status_bar(); printf("PASS links, status bar\n");
     back_and_modal(); printf("PASS back, modal\n");
-    refresh_control(); scrolls(); printf("PASS refresh\n");
+    growing_list(); column_list(); refresh_control(); scrolls(); printf("PASS refresh\n");
     tasks_app(); printf("PASS tasks app\n");
     kit_gallery(); printf("PASS kit gallery\n");
     native_modules(); printf("PASS native modules\n");
