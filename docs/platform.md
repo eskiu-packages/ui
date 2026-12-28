@@ -256,20 +256,65 @@ Button("Refresh") {
 }
 ```
 
-`ui_fetch(request, on_done)` sends a request through the platform: `NSURLSession` on iOS,
-`HttpURLConnection` on Android, the browser's `fetch` on the web. TLS, proxies and
-certificates are the system's, and nothing else has to be linked. A `FetchRequest` has
-`url`, `method` (`"GET"` when null), `headers` (one `"Name: value"` per line), `body` (sent
-unless null) and `timeout_ms` (0 for the platform's). The handler runs on the UI thread with
-a `FetchResult`: `status` (0 when the request failed, with `error` saying why), `body` as text
-and the response `headers`, borrowed for the call.
+`ui_fetch(request, on_done)` sends a request through the platform: `NSURLSession` on iOS and macOS,
+`HttpURLConnection` on Android, libcurl on Linux, WinHTTP on Windows, the browser's `fetch` on the
+web. TLS, proxies and certificates are the system's. A `FetchRequest` has:
+
+| Field | |
+|---|---|
+| `url`, `headers` | the headers one per line, `"Name: value"` |
+| `method` | null: `GET`, or `POST` when there is something to send |
+| `body` | a text to send |
+| `data`, `length` | bytes to send, copied |
+| `form` | a `List<FormPart>` to send as `multipart/form-data` |
+| `timeout_ms` | 0 for the platform's |
+| `save_to` | a file for the body of a `2xx` answer, written whole or not at all (not on the web) |
+
+The handler runs on the UI thread with a `FetchResult`, borrowed for the call: `status` (0 when the
+request failed, with `error` saying why), `headers`, and the body as text in `body` and as `length`
+bytes in `data`. Read `data` for a body that is not text.
+
+```eskiu
+List<FormPart> form;
+form.push(FormPart{name: "title", value: title});
+form.push(FormPart{name: "photo", file: path, type: "image/jpeg"});
+int upload = ui_fetch(FetchRequest{url: "https://api.example.com/photos", form: &form}, on_sent);
+form.free();
+ui_on_fetch_progress(upload, void(FetchProgress p) {
+    if (p.to_send > 0) { percent.set((int)(p.sent * 100 / p.to_send)); }
+});
+```
+
+A `FormPart` is a field (`value`) or a file: a path in `file` (not on the web), or bytes in `data`.
+The whole form is put together in memory. `ui_on_fetch_progress(request, handler)` tells what was
+sent and received, about every hundredth of the way; a total of 0 is one the server did not give.
+`ui_fetch_cancel(request)` stops a request, and its handlers never run.
 
 Android apps get the `INTERNET` permission, and builds allow plain HTTP for development
 (`usesCleartextTraffic`); iOS allows plain HTTP to the local network. On the web, a request
-to another origin needs that server's CORS headers.
+to another origin needs that server's CORS headers, and one whose progress is asked for also needs
+them for its preflight.
 
-`save_to` (a file path; iOS and Android) puts a `2xx` body in that file instead, bytes and all,
-written whole or not at all, and the result's `body` is empty: a download.
+### Data for a block
+
+```eskiu
+void Forecast(string city) {
+    *Fetched day = use_fetch(FetchRequest{url: textf("https://api.example.com/%s", city)});
+    if (day.body == null && day.loading) { ActivityIndicator(true); return; }
+    if (day.body == null) {
+        Text(day.error);
+        Button("Try again") { day.reload(); }
+        return;
+    }
+    Text(day.body);
+}
+```
+
+`use_fetch(request)` sends a request when the block mounts, and again when its URL, method, headers or
+body change; a null `url` sends nothing. The block renders again with the answer, and its unmount
+stops the request. `Fetched` has `loading`, `ok`, `status`, `body`, `data`, `length`, `headers` and
+`error` (`"HTTP 404"` for an answer that is not `2xx`). `reload()` asks again: what there is stays
+until the next good answer, so a list can be shown while it refreshes.
 
 ### Cached files
 

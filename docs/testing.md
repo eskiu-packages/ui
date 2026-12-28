@@ -139,7 +139,8 @@ scene for each behavior an audit found broken (the theme changed from a handler,
 targets, a plain field in the dark theme, a router's root without `/`, screens under the top
 one, a broken image, rows a scroll cuts off, right to left, a whole scene used with a simulated
 gamepad); CI runs it on the web, its
-`tests/rtl` with `--locale ar`.
+`tests/rtl` with `--locale ar`, and
+`tests/net` with its server, `tests/net/server.py`, running.
 
 ## The hosts
 

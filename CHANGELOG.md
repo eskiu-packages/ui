@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ui_on_end_reached` to load more, and `ui_scroll_to_item`.
 - `RichText`, `Span`, `SpanWith`, `Link` and `ui_on_link`: a text of several styles with links.
 - `Style.underline`, `strikethrough`, `letter_spacing` and `selectable` for a Text.
+- `ui_fetch`: bytes both ways (`data`, `length`), forms (`FormPart`), `ui_on_fetch_progress` and
+  `ui_fetch_cancel`, on every host.
+- `use_fetch`: a request for a block, with `loading`, `error` and `reload()`.
 - `ui.toml` `[app] links`: https links to these hosts open the app on iOS and Android
   ([navigation](docs/navigation.md#https-links)).
 - `ui.toml` `[ios.entitlements]`.
@@ -35,6 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ui_dispatch_scroll` takes the content's length too, and a host moves scrolls (props 98 to 100 and
   command 15, [protocol](docs/protocol.md)).
 - `ui test` and `ui agent` take `--locale` on macOS, Linux and Windows too.
+- `ui_fetch` with something to send and no `method` is a `POST`.
+- `ui_dispatch_fetch` takes the body's length, and a host asks for the bytes a request sends
+  ([protocol](docs/protocol.md)).
 - A host defines `ui_host_frame_of` ([hosts](docs/hosts.md#writing-a-host)).
 - `ui test`: after `clock real`, an `expect` that does not hold is asked again for up to 2 seconds.
 - A driver's `tap` counts as a touch for `use_input_kind`.
