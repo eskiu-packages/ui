@@ -300,7 +300,7 @@ them for its preflight.
 ```eskiu
 void Forecast(string city) {
     *Fetched day = use_fetch(FetchRequest{url: textf("https://api.example.com/%s", city)});
-    if (day.body == null && day.loading) { ActivityIndicator(true); return; }
+    if (day.body == null && day.loading) { ActivityIndicator(Style{}, true); return; }
     if (day.body == null) {
         Text(day.error);
         Button("Try again") { day.reload(); }

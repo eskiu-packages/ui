@@ -72,7 +72,7 @@ platform (the props are in docs/protocol.md and src/core/wire.esk). What a platf
 | iOS | A checkbox is a toggle button, its state "on" or "off" in the user's language (a radio and a checked menu item are "selected"); with words of the app's in `Style.value` it says those, and "selected" when checked. UIKit has no word for a mixed check, nor for "expanded" and "collapsed" before iOS 18: those are the words of `ui_set_words` (the kit's through `kit_use_text`), English until the app sends some; a mixed check with `Style.value` says that instead. A `RoleSlider` on a view that is not a slider is announced as adjustable without increment and decrement. A multiline field cannot be secure. |
 | Android | Roles are widget classes TalkBack names in the user's language: a link and a menu item are buttons, a tab is ActionBar's tab, a tab list a `TabWidget`. Android has no class for a menu, an alert, a search landmark, a link or a menu item as such, nor a state for a mixed check or a disclosure: those are the words of `ui_set_words` (the kit's through `kit_use_text`), English until the app sends some: the role's as its role description, a mixed check's and a disclosure's in the state description (a mixed check with `Style.value` says that instead). |
 | macOS | No keyboard type, return key label or capitalization. No system text size. Some autofill kinds need macOS 14. A multiline field cannot be secure. VoiceOver says the roles and states in the system's language, so the app's words (`ui_set_words`) are not needed there. |
-| Linux | No autofill and no return key label; a multiline field has no placeholder. A role set after the element is on screen re-inserts it, which can move the focus. Orca says GTK's roles and states in the system's language, so the app's words are not needed there. |
+| Linux | No autofill and no return key label. A role set after the element is on screen re-inserts it, which can move the focus. Orca says GTK's roles and states in the system's language, so the app's words are not needed there. |
 | Windows | MSAA has no heading, switch or search role: UI Automation's properties, annotated on the window, carry them (a heading's level, a switch as "toggle switch", a search landmark with the app's word for search from `ui_set_words`). No capitalization, autocorrect, autofill or return key label; the number keyboard takes digits only. A multiline field's text is not justified. |
 
 On Linux and Windows a modal is a window of its own, outside its parent's: `disabled` above it
@@ -497,7 +497,8 @@ focus does. What to know on each host:
 
 `hosts/scroll.h` has what every native host computes of a scroll alike (its content's size, its
 stops); `hosts/apple_scroll.inc`, `hosts/desktop_scroll.inc`, `hosts/android/UiScrolls.java` and
-`hosts/web/scroll.mjs` are the scrolls of each host. `hosts/apple_input.inc` is iOS's and macOS's part, `hosts/desktop_input.inc` what Linux and Windows
+`hosts/web/scroll.mjs` are the scrolls of each host. `hosts/apple_fetch.inc` (iOS and macOS), `UiFetch.java`, `host_fetch.inc` (Linux and Windows)
+and `hosts/web/fetch.mjs` are their requests; `UiField.java`, `host_field.inc` and `hosts/web/field.mjs` a text input's limit, placeholder color and selection. `hosts/apple_input.inc` is iOS's and macOS's part, `hosts/desktop_input.inc` what Linux and Windows
 share (each has its `host_pads.inc`), `hosts/android/UiPads.java` Android's and
 `hosts/web/input.mjs` the web's.
 

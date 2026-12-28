@@ -110,6 +110,21 @@ signals and [Components](components.md) for what there is.
 starts it), on the web, the iOS simulator or Android: the elements, their frames, input, the
 app's state and logs, and a clock it owns, so a test has no sleeps. See [Agents](agents.md).
 
+## Breakpoints in Eskiu code
+
+`ui run`, `ui serve` and an IDE's Debug build the app with debug information (`eskiuc -g`, from
+Eskiu 0.19), so a native debugger stops in the `.esk` files, shows their variables and names them
+in a backtrace:
+
+```bash
+ui run macos
+lldb -n my_app                            # in another terminal
+(lldb) breakpoint set -f main.esk -l 20
+```
+
+In Xcode and Android Studio, set the breakpoint from their debugger's console the same way. A
+release has none of it, nor does the web, where the browser would download it.
+
 ## Xcode and Android Studio
 
 ```bash

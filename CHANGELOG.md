@@ -25,10 +25,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Style.underline`, `strikethrough`, `letter_spacing` and `selectable` for a Text.
 - `ui_fetch`: bytes both ways (`data`, `length`), forms (`FormPart`), `ui_on_fetch_progress` and
   `ui_fetch_cancel`, on every host.
+- `Input.max_length`, `read_only` and `placeholder_color`; `ui_on_selection`, `ui_select_text` and
+  `ui_select_all` for a TextInput's selection.
 - `use_fetch`: a request for a block, with `loading`, `error` and `reload()`.
 - `ui.toml` `[app] links`: https links to these hosts open the app on iOS and Android
   ([navigation](docs/navigation.md#https-links)).
 - `ui.toml` `[ios.entitlements]`.
+- `ui run`, `ui serve` and the IDEs' Debug build the app with debug information when the compiler has
+  `-g` (Eskiu 0.19): breakpoints and backtraces in `.esk` files.
 - `ui agent` and `ui test`: `link` presses a link of a RichText.
 - `ui agent` and `ui test`: `pad` (a simulated gamepad), `focus` and `expect ID focused`.
 
@@ -47,6 +51,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The cursor of a TextInput stays where it was when the app changes the text, instead of going to the end (or to
+  the start on Windows).
+- macOS: a multiline field draws its background. Linux: a multiline field has a placeholder, and a field's
+  placeholder no longer takes the text's color.
 - A `.uitest` file takes `submit`, `drag`, `long_press` and `hover`, as `ui agent` does.
 - `ui` builds a host again when a file the hosts share changes (`hosts/*.h`, `hosts/*.inc`).
 - On Linux, announcing a text could crash the app when GTK's accessibility backend is not AT-SPI.

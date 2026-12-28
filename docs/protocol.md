@@ -86,6 +86,8 @@ it into `Mutation` records for tests and tools.
 | | | 101 | the lines on a text (1 under it, 2 through it) |
 | | | 102 | letter spacing (thousandths of a point) |
 | | | 103 | what the user does with a text (1 selects it, 2 presses links in it); sent right after its creation |
+| | | 104, 105 | a text input's limit (UTF-16 units the user can type; 0: none; the core cuts too) and read only (1) |
+| | | 106, 107 | its placeholder's color (RGBA, 0: the platform's) and its selection listener (1: report with `ui_dispatch_selection`) |
 | | | 49 | long press listener (1: report a long press) |
 | | | 50 | gradient end color (RGBA, 0: none), from the background color |
 | | | 51 | gradient angle (degrees, as CSS; 180 top to bottom) |
@@ -126,6 +128,7 @@ The host calls the bridge, on the UI thread:
 | `ui_dispatch(id, gen)` | a press (button, pressable; on a modal: a request to close) |
 | `ui_dispatch_text(id, gen, text)` | an input's text changed (read during the call) |
 | `ui_dispatch_image(id, gen, loaded)` | an Image with a load listener (prop 84) loaded (1) or could not be loaded (0) |
+| `ui_dispatch_selection(id, gen, start, end)` | the selection of a text input moved, in bytes of its text; sent after the text of an edit that moved it |
 | `ui_dispatch_link(id, gen, link)` | the user pressed a link of a RichText (its runs, below) |
 | `ui_dispatch_submit(id, gen, text)` | the user pressed return in an input with a submit listener (prop 72); its text, read during the call |
 | `ui_dispatch_focus(id, gen, focused)` | an input gained (1) or lost (0) focus |
