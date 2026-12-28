@@ -14,11 +14,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `use_focus_navigation`: the whole app by d-pad, left stick or arrow keys, on every host.
   `ui_focus_next`, `ui_on_focus`, `ui_focus`, `FocusGroup` and `ui_focus_ring` shape it. An app that
   does not call it works as before.
+- `ScrollWith` and `ScrollOptions`: horizontal scrolls, paging, stops at each item (`snap`) and
+  `hide_indicator`, on every host and in right to left languages.
+- `ui_on_scroll`: where a scroll or a list is (`ScrollPosition`: offset, viewport and content).
+- `ui_scroll_to` and `ui_scroll_to_end`: move a scroll or a list by its `test_id`.
 - `ui agent` and `ui test`: `pad` (a simulated gamepad), `focus` and `expect ID focused`.
 
 ### Changed
 
 - A `test_id` is kept in release builds too: `ui_focus` and `FocusOptions` name elements by it.
+- `ui_dispatch_scroll` takes the content's length too, and a host moves scrolls (props 98 to 100 and
+  command 15, [protocol](docs/protocol.md)).
 - A host defines `ui_host_frame_of` ([hosts](docs/hosts.md#writing-a-host)).
 - `ui test`: after `clock real`, an `expect` that does not hold is asked again for up to 2 seconds.
 - A driver's `tap` counts as a touch for `use_input_kind`.
@@ -30,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   driver port, so one answered for the other.
 - `layout` and `expect ID hidden` said that rows a scroll cuts off show, on macOS 27 and Android;
   on Linux they were behind a scroll made just before.
+- On Linux the first `layout` after the start could say that nothing shows.
 
 ## [0.9.0] - 2026-12-25
 

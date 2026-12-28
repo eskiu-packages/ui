@@ -22,7 +22,7 @@ Windows has a table of its own, under [Windows](#windows).
 | text | `span` | `UILabel` | `TextView` | `NSTextField` (a wrapping label) | `GtkLabel` (wrapping) |
 | button | `button` | `UIButton` (system) | `Button` | `NSButton` (a push button; borderless, painted by its layer, when the app gives it a background or a border) | `GtkButton` (the theme's; with no frame of its own, the CSS class `ui-styled`, and painted by its box, when the app gives it a background or a border) |
 | text input | `input type=text` | `UITextField` | `EditText` | `NSTextField` (bezeled; borderless with the app's border, background and padding) | `GtkEntry` (the theme's; frameless, inside the app's padding, when styled) |
-| scroll | `div` with `overflow: auto` | `UIScrollView` | `ScrollView` | `NSScrollView` (overlay scrollers) around a flipped document view | `GtkScrolledWindow` (overlay scrollbars) around a box sized to the content |
+| scroll | `div` with `overflow: auto` | `UIScrollView` | `ScrollView`, `HorizontalScrollView` | `NSScrollView` (overlay scrollers) around a flipped document view | `GtkScrolledWindow` (overlay scrollbars) around a box sized to the content |
 | image | `img` | `UIImageView` | `ImageView` | `NSImageView` (fit or cover) | the box draws the `GdkTexture` (fit or cover, smoothed or pixelated) |
 | pressable | `div role=button` | `UIControl` with the button trait | a clickable view group | an `NSView` with the button role (`accessibilityPerformPress`) | a box with the button role and a `GtkGestureClick` |
 | switch | `input type=checkbox role=switch` | `UISwitch` | `Switch` | `NSSwitch` | `GtkSwitch` (at its own size) |
@@ -333,7 +333,7 @@ other hosts' to the point.
 | text | a `STATIC`, in Segoe UI at the app's size (16 points by default), measured with `DrawText` |
 | button | a `BUTTON` (a push button in the system's font; owner drawn in the app's font and colors when it styles it) |
 | text input | an `EDIT` in a frame the host paints (the system's look, or the app's border, background and padding) |
-| scroll | a window with a vertical scroll bar around a document window; the wheel and the bar scroll it |
+| scroll | a window with a scroll bar around a document window; the wheel (with Shift, or a sideways one, for a horizontal scroll) and the bar scroll it |
 | image | a window drawing the picture with GDI+ (fit or cover, smooth or pixelated); files from `assets/`, http(s) on a thread |
 | switch | an owner-drawn `BUTTON`: a Windows 11 toggle in the accent color, its MSAA role a check button |
 | slider | a trackbar (`msctls_trackbar32`) |
@@ -394,8 +394,8 @@ other hosts' to the point.
   and a test build. The tool still builds the app with MinGW-w64: the app's object is
   `eskiuc`'s for `x86_64-w64-windows-gnu`, whose C runtime and helpers MSVC's linker does not
   have, so an all-MSVC build needs an MSVC target in `eskiuc`.
-- **What is not native yet.** A vertical scroll bar takes its width from the scroll's content
-  when it shows; haptics do nothing.
+- **What is not native yet.** A scroll bar takes its width (a horizontal one, its height)
+  from the scroll's content when it shows; haptics do nothing.
 
 ui.toml's `[windows]` table: `renderer` (`"web"` for the WebView2 host), `window`, `menu`
 (`false`: no menu bar) and `libs` (system libraries a package's native code links).
@@ -495,7 +495,9 @@ focus does. What to know on each host:
 - A system alert (`ui_alert`) is the platform's: a pad does not answer it. Use a `Modal`.
 - A scroll cuts what is outside it, so a ring at its edge needs some padding there.
 
-`hosts/apple_input.inc` is iOS's and macOS's part, `hosts/desktop_input.inc` what Linux and Windows
+`hosts/scroll.h` has what every native host computes of a scroll alike (its content's size, its
+stops); `hosts/apple_scroll.inc`, `hosts/desktop_scroll.inc`, `hosts/android/UiScrolls.java` and
+`hosts/web/scroll.mjs` are the scrolls of each host. `hosts/apple_input.inc` is iOS's and macOS's part, `hosts/desktop_input.inc` what Linux and Windows
 share (each has its `host_pads.inc`), `hosts/android/UiPads.java` Android's and
 `hosts/web/input.mjs` the web's.
 

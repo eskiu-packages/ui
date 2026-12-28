@@ -20,7 +20,7 @@ node id (`u32`):
 | 7 | listen | nothing: the node now has a handler |
 | 8 | unlisten | nothing |
 | 9 | string prop | prop `u8` (1 label, 2 placeholder, 3 image source, 4 native view type, 5 font file, 6 grid columns, 7 grid rows: a track list such as `80 1fr auto`), length `u32`, the bytes, a NUL |
-| 10 | command | the id is a request id, not a node: command `u8` (1 alert: title, message, then the buttons; 2 open a URL; 3 the web's history: `push` route, `replace` route, `back`, `reset` routes...; 4 hide the keyboard; 5 share: text, URL; 6 copy: text; 7 paste, answered by `ui_dispatch_answer`; 8 haptic: its kind; 9 announce: text; 10 fetch: URL, method, headers, body, timeout, whether there is a body, answered by `ui_dispatch_fetch`; 11 splash: `1` hold it, `0` hide it; 12 asset updates, the web only ([updates](updates.md)): `fetch` URL, hash, path, answered by `ui_dispatch_answer` with `""` or why not; `ready` version, then `PATH HASH` per file; `apply`; 13 the words of `ui_set_words`; 14 scroll to show an element: its node id, the margin in points, done once the commit is laid out), count `u8`, then that many strings, each a length `u32`, the bytes and a NUL |
+| 10 | command | the id is a request id, not a node: command `u8` (1 alert: title, message, then the buttons; 2 open a URL; 3 the web's history: `push` route, `replace` route, `back`, `reset` routes...; 4 hide the keyboard; 5 share: text, URL; 6 copy: text; 7 paste, answered by `ui_dispatch_answer`; 8 haptic: its kind; 9 announce: text; 10 fetch: URL, method, headers, body, timeout, whether there is a body, answered by `ui_dispatch_fetch`; 11 splash: `1` hold it, `0` hide it; 12 asset updates, the web only ([updates](updates.md)): `fetch` URL, hash, path, answered by `ui_dispatch_answer` with `""` or why not; `ready` version, then `PATH HASH` per file; `apply`; 13 the words of `ui_set_words`; 14 scroll to show an element: its node id, the margin in points, done once the commit is laid out; 15 move a scroll: its node id, the offset in points from its start (past the end: the end), `1` animated or `0`, done then too), count `u8`, then that many strings, each a length `u32`, the bytes and a NUL |
 | 11 | named prop | a native view's prop: the name (length `u32`, bytes, NUL), then the value (the same) |
 
 A native view gets its type as string prop 4 when it is created (again if it changes), then
@@ -81,6 +81,8 @@ it into `Mutation` records for tests and tools.
 | | | 48 | pixelated: an image scales without smoothing (1) |
 | | | 92, 93 | hue (degrees; 0) and saturation (percent; 100) of an image, one matrix over its sRGB channels (`hosts/image_color.h`) |
 | | | 94 to 97 | the focus ring on the element: width (0: none), color (RGBA), gap from the element, inner radius (points; 0: square). The width comes last, once the others are in |
+| | | 98 | sideways (1): a scroll that goes left to right; sent right after its creation, before its children |
+| | | 99, 100 | where a scroll stops (multiples of these points; -1: of its own length; 0: anywhere), no scroll bar (1) |
 | | | 49 | long press listener (1: report a long press) |
 | | | 50 | gradient end color (RGBA, 0: none), from the background color |
 | | | 51 | gradient angle (degrees, as CSS; 180 top to bottom) |
@@ -124,7 +126,7 @@ The host calls the bridge, on the UI thread:
 | `ui_dispatch_submit(id, gen, text)` | the user pressed return in an input with a submit listener (prop 72); its text, read during the call |
 | `ui_dispatch_focus(id, gen, focused)` | an input gained (1) or lost (0) focus |
 | `ui_dispatch_toggle(id, gen, on)` | a switch was toggled |
-| `ui_dispatch_scroll(id, gen, offset, viewport)` | a scroll moved, in points |
+| `ui_dispatch_scroll(id, gen, offset, viewport, content)` | a scroll moved, or its size or its content's changed: points along its axis, from its start (the right edge of a sideways one laid out right to left) |
 | `ui_dispatch_refresh(id, gen)` | the user pulled a scroll's refresh control |
 | `ui_dispatch_alert(request, choice)` | an alert was answered (-1 dismissed) |
 | `ui_dispatch_native(channel, payload)` | a native module posted an event (`use_native_event`) |

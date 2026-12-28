@@ -107,7 +107,7 @@ player, a booking to confirm.
 - Long lists are virtual (`FlatList`), grouped with headers when the order has meaning
   (`SectionList`), and searchable past a few dozen items.
 
-**Carousel** (a horizontal `Scroll` of cards): a few visual items to scan and pick from: places,
+**Carousel** (a `ScrollWith` with `horizontal` and `snap`): a few visual items to scan and pick from: places,
 playlists, products.
 
 - 3 to 8 items. Fewer is a row; more is a list or a grid with "See all".

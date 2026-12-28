@@ -15,6 +15,8 @@ A container takes its content as a block, `escaping fn()->void`. Every element t
 | `Box(Style)` | A box with no children, drawn by its style: a bar, a dot, a divider. |
 | `Spacer(grow)` | Empty space that takes `grow` parts of what is left along the parent's axis (0 is 1). |
 | `Scroll(Style, block)` | A column whose content scrolls when it is taller than the space it gets. |
+| `ScrollWith(Style, ScrollOptions, block)` | A `Scroll` with options: `horizontal` (a row that scrolls sideways, from the right in a right to left language), `paging` (it stops at whole pages, each as long as the scroll), `snap` (it stops at multiples of that many points: an item's length and the gap after it) and `hide_indicator`. See [Scrolls](#scrolls). |
+| `ui_on_scroll(fn(ScrollPosition)->void)` | For the scroll or list right after it: where it is each time it moves, and when its size or its content's changes. |
 | `Pressable(Style, on_press, block)` | A column that reacts to a press anywhere in it. |
 | `Scope(name, Key, block)` | A component's own scope: state, identity, and `name` in diagnostics. No view. |
 | `ErrorBoundary(fn(UiError)->void fallback, block)` | Renders `block`; when a render inside it throws, shows `fallback` instead, until `ui_boundary_reset(e.boundary)`. No view. See [Errors](state.md#errors). |
@@ -22,6 +24,29 @@ A container takes its content as a block, `escaping fn()->void`. Every element t
 | `ui_on_long_press(fn()->void)` | For the element right after it: runs when it is held about half a second (a held mouse button on the web, and a right click unless `ui_right_click_long_press = false`). A long press is not also a press. |
 | `ui_on_hover(fn(bool)->void)` | For the element right after it: true when a pointer (a mouse, a trackpad, an iPad's pointer, a stylus) moves over it, false when it leaves. Touch screens have no hover. |
 | `ui_on_layout(fn(Frame)->void)` | For the element right after it: the handler gets its `Frame{x, y, width, height, window_x, window_y}` (points; x and y relative to the parent, the window position from the window's top left, also after a scroll) after each change, as React Native's `onLayout`. |
+
+### Scrolls
+
+A row of cards that stops at each card, with the page it is at:
+
+```c
+ui_on_scroll(void(ScrollPosition p) { at.set(p.offset / 172); });
+ScrollWith(Style{test_id: "cards", height: 120, gap: 12, padding: 16}, ScrollOptions{horizontal: true, snap: 172}) {
+    for (i in 0..places.size) { PlaceCard(places.get(i)); }   // each 160 wide
+}
+ButtonWith(Style{}, "First") { ui_scroll_to("cards", 0); }
+```
+
+- `ScrollPosition{offset, viewport, content}` is in points along the scroll's axis, from its start.
+  The handler runs many times a second: set a signal only with a value that changes less often, as
+  above. The end is near when `content - offset - viewport` is small.
+- `ui_scroll_to(test_id, offset, animated)` and `ui_scroll_to_end(test_id, animated)` move the scroll
+  or list with that `test_id` once the next frame has rendered. A chat goes to its last message with
+  `ui_scroll_to_end` after adding it. There is no animation when the user asked for less motion.
+- Give the children of a horizontal scroll a width, or let their content give it.
+- A `RefreshControl` goes in a scroll that goes down.
+- With a mouse, Shift and the wheel move a horizontal scroll; the plain wheel is its parent's.
+  On macOS, Linux and Windows a scroll with `paging` or `snap` goes to its stop once it is still.
 
 ### Text and buttons
 
