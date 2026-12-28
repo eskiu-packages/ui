@@ -59,6 +59,7 @@ void Scene(int scene) {
     if (scene == 8) { PadScene(); }
     if (scene == 9) { SidewaysScene(); }
     if (scene == 10) { ListScene(); }
+    if (scene == 11) { RichScene(); }
     if (scene == 7) {
         Row(Style{test_id: "pair", width: 200, gap: 0}) {
             TextWith(Style{width: 50, test_id: "first"}, "First");
@@ -118,6 +119,7 @@ void App() {
             ButtonWith(Style{test_id: "pad"}, "Pad") { scene.set(8); }
             ButtonWith(Style{test_id: "sideways"}, "Sideways") { scene.set(9); }
             ButtonWith(Style{test_id: "list"}, "List") { scene.set(10); }
+            ButtonWith(Style{test_id: "richtext"}, "Rich text") { scene.set(11); }
         }
         Scenes(scene.get());
     }
@@ -138,6 +140,51 @@ void ListScene() {
         ButtonWith(Style{test_id: "to120"}, "Item 120") { ui_scroll_to_item("tall", 120, false); }
         ButtonWith(Style{test_id: "last"}, "Last") { ui_scroll_to_end("tall", false); }
     }
+}
+
+// Texts of several styles: a link, a run that is taller, spaced and selectable ones. What each
+// measures is told against a plain one.
+void RichScene() {
+    *Signal<int> pressed = use_signal<int>(0);
+    *Signal<int> plain = use_signal<int>(0);
+    *Signal<int> spaced = use_signal<int>(0);
+    *Signal<int> tall = use_signal<int>(0);
+    *Signal<int> runs = use_signal<int>(0);
+    TextWith(Style{test_id: "opened"}, pressed.get() == 0 ? "nothing" : "terms");
+    Column(Style{width: 300, align: AlignStart}) {
+        ui_on_layout(void(Frame f) { plain.set(f.width * 1000 + f.height); });
+        TextWith(Style{font_size: 16, test_id: "plain"}, "Read the terms now");
+        ui_on_layout(void(Frame f) { spaced.set(f.width * 1000 + f.height); });
+        TextWith(Style{font_size: 16, letter_spacing: 2, underline: true, strikethrough: true, test_id: "spaced"}, "Read the terms now");
+        ui_on_layout(void(Frame f) { runs.set(f.width * 1000 + f.height); });
+        ui_on_link(void(string link) { if (strcmp(link, "app:terms") == 0) { pressed.set(1); } });
+        RichText(Style{font_size: 16, test_id: "runs"}) {
+            Span("Read the ");
+            Link("terms", "app:terms");
+            Span(" now");
+        }
+        ui_on_layout(void(Frame f) { tall.set(f.width * 1000 + f.height); });
+        RichText(Style{font_size: 16, selectable: true, test_id: "mixed"}) {
+            Span("A ");
+            SpanWith(SpanStyle{font_size: 40, font_weight: 700, color: 0xC03030FF}, "big");
+            SpanWith(SpanStyle{italic: true, background: 0xFFEE88FF, strikethrough: true}, " word");
+        }
+        TextWith(Style{width: 120, font_size: 16, selectable: true, max_lines: 2, test_id: "cut"},
+            "A text the user can select, cut at its second line");
+    }
+    int p = plain.get();
+    int s = spaced.get();
+    int r = runs.get();
+    int t = tall.get();
+    // 18 letters: 34 to 36 points more, as the platform counts the last.
+    int more = s / 1000 - p / 1000;
+    int off = r / 1000 - p / 1000;
+    int high = r % 1000 - p % 1000;
+    TextWith(Style{test_id: "wider"}, more >= 32 && more <= 38 ? "spaced" : textf("spaced %d", more));
+    TextWith(Style{test_id: "same"}, off >= -2 && off <= 2 && high >= -1 && high <= 1 ? "same" : textf("runs %d of %d", r, p));
+    int lines = s % 1000 - p % 1000;
+    TextWith(Style{test_id: "single"}, lines >= -1 && lines <= 1 ? "one line" : textf("%d of %d", s % 1000, p % 1000));
+    TextWith(Style{test_id: "taller"}, t % 1000 >= 40 ? "taller" : textf("tall %d", t % 1000));
 }
 
 // A row that scrolls sideways, one that goes by pages, and moves from the app.

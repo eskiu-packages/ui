@@ -1,0 +1,42 @@
+// RichText, its links and the text props of Style.
+
+*Signal<int> rich_step;
+String rich_link;
+
+void rich_text() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui_mount() {
+        rich_step = use_signal<int>(0);
+        int step = rich_step.get();
+        if (step < 3) {
+            ui_on_link(void(string link) { String_clear(&rich_link); String_append(&rich_link, link); });
+            RichText(Style{test_id: "rich", underline: step == 1, letter_spacing: 0.5}) {
+                Span("Read the ");
+                Link("terms", "app:terms");
+                SpanWith(SpanStyle{font_weight: 700, color: 0x112233FF, italic: true, letter_spacing: -0.25}, step == 2 ? "!" : ".");
+            }
+        } else {
+            TextWith(Style{test_id: "rich", selectable: step == 4}, "Read the terms.");
+        }
+    }
+    ui_frame();
+    *Node node = ui.root.children.data[0];
+    check(strcmp(node.text, "Read the terms.") == 0, "the runs' text");
+    string runs = node.spans;
+    check(strcmp(runs, "0,0,0,0,0,0\x1f\x1f\x1fRead the \x1e2,0,0,0,0,0\x1f\x1fapp:terms\x1fterms\x1e"
+        "1,287454207,0,0,700,-250\x1f\x1f\x1f.\x1e") == 0, "the runs as sent");
+    check(count_prop(2, 103) == 1 && prop_value(2, 103) == 2 && prop_value(2, 102) == 500, "its links, and the spacing");
+    check(ui_event_link(node.id, node.generation, "app:terms") && strcmp((string)rich_link.data, "app:terms") == 0, "a link pressed");
+    rich_step.set(1); ui_frame();
+    check(prop_value(2, 101) == 1 && count_prop(9, 10) == 0, "underlined, the runs not sent again");
+    rich_step.set(2); ui_frame();
+    check(count_prop(9, 10) == 1 && strcmp(node.text, "Read the terms!") == 0, "another run");
+    rich_step.set(3); ui_frame();
+    *Node plain = ui.root.children.data[0];
+    check(plain != node && plain.spans == null, "a text with nothing to press is another element");
+    rich_step.set(4); ui_frame();
+    check(prop_value(2, 103) == 1, "selectable");
+    String_free(&rich_link);
+    ui_shutdown(); balanced("rich text leak");
+}

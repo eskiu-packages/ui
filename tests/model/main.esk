@@ -16,6 +16,7 @@ import "elements.esk";
 import "access.esk";
 import "ergonomics.esk";
 import "lists.esk";
+import "richtext.esk";
 import "system.esk";
 import "navigation.esk";
 import "errors.esk";
@@ -61,6 +62,7 @@ int main() {
     ergonomics(); printf("PASS ergonomics\n");
     fonts(); printf("PASS fonts\n");
     grids(); printf("PASS grids\n");
+    rich_text(); printf("PASS rich text\n");
     sizes(); printf("PASS sizes\n");
     images(); printf("PASS images\n");
     environment(); printf("PASS environment\n");

@@ -1,0 +1,12 @@
+# A link's press, and what letters apart and runs of another size measure.
+tap richtext
+clock settle
+expect wider text "spaced"
+expect same text "same"
+expect taller text "taller"
+expect opened text "nothing"
+link runs "terms"
+expect opened text "terms"
+expect cut visible
+# Letters apart on one line, as tall as the plain text's.
+expect single text "one line"
