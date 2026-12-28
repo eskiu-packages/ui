@@ -399,6 +399,12 @@ extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeSubmit(JNIE
     ui_dispatch_submit(id, generation, chars);
     env->ReleaseStringUTFChars(text, chars);
 }
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeTextLink(JNIEnv *current, jobject, jint id, jint generation, jstring text) {
+    env = current;
+    const char *chars = env->GetStringUTFChars(text, nullptr);
+    ui_dispatch_link(id, generation, chars);
+    env->ReleaseStringUTFChars(text, chars);
+}
 extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeImage(JNIEnv *current, jobject, jint id, jint generation, jint loaded) {
     env = current; ui_dispatch_image(id, generation, loaded);
 }

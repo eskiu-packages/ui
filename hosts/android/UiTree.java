@@ -38,7 +38,7 @@ final class UiTree {
                 button.setOnClickListener(v -> press(id, v));
                 view = button;
             } else if (kind == 3) {
-                TextView label = new TextView(a); label.setTextSize(18); view = label;
+                TextView label = new UiRichText.Label(a); label.setTextSize(18); view = label;
                 a.style.defaultColor(id, label);
             } else if (kind == 5) {
                 EditText field = new EditText(a);
@@ -139,6 +139,7 @@ final class UiTree {
             else if (kind == 4 && view instanceof FrameLayout) a.mountNative(id, (FrameLayout)view, text);
             else if (kind == 1) view.setContentDescription(text.isEmpty() ? null : text);
             else if (kind == 5) a.props.fontFile(id, view, text);
+            else if (kind == 10) a.richText.set(id, view, text);
             else if (kind == 2 && view instanceof EditText) ((EditText)view).setHint(text);
             else if (kind == 3 && view instanceof ImageView) a.props.loadImage(id, (ImageView)view, text);
         } else if (op == 2) {
@@ -147,6 +148,7 @@ final class UiTree {
             else if (kind >= 65 && kind <= 72) { if (view instanceof EditText) a.input.prop(id, (EditText)view, kind, before); }
             else if (kind >= 94 && kind <= 97) a.pads.prop(id, kind, before);
             else if (a.scrolls.prop(id, view, kind, before)) {}
+            else if (a.richText.prop(id, view, kind, before)) {}
             else if (!a.style.prop(id, view, kind, before)) a.props.prop(id, view, kind, before);
         }
         else if (op == 4 || op == 5) {
@@ -184,6 +186,7 @@ final class UiTree {
             nodes.remove(id); generations.remove(id);
             modalIds.remove(id); a.nativeViews.remove(id); a.nativeTypes.remove(id);
             a.scrolls.forget(id);
+            a.richText.forget(id);
         } else if (op == 7 || op == 8) {
             if (UiScrolls.is(view)) a.scrolls.listen(id, op == 7);
             else a.access.listen(view, op == 7);

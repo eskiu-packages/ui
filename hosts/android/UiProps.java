@@ -208,7 +208,7 @@ final class UiProps {
             if (!(entry.getValue() instanceof TextView)) continue;
             TextView text = (TextView)entry.getValue();
             if (fonts.containsKey(entry.getKey())) applyFont(entry.getKey(), text);
-            else { text.setTextSize(TypedValue.COMPLEX_UNIT_PX, text.getTextSize() * ratio); activity.style.rescale(entry.getKey(), text); }
+            else { text.setTextSize(TypedValue.COMPLEX_UNIT_PX, text.getTextSize() * ratio); activity.style.rescale(entry.getKey(), text); activity.richText.refont(entry.getKey(), text); }
         }
     }
     // Style.italic: the face slanted.
@@ -228,12 +228,22 @@ final class UiProps {
         String file = fontFiles.get(id);
         Typeface custom = file != null ? typeface(file) : null;
         boolean italic = italics.contains(id);
-        if (custom != null) text.setTypeface(italic ? Typeface.create(custom, Typeface.ITALIC) : custom);
-        else if (plain != null && font[1] <= 0 && !italic) text.setTypeface(plain.getTypeface());
-        else if (Build.VERSION.SDK_INT >= 28) text.setTypeface(Typeface.create(Typeface.DEFAULT, font[1] > 0 ? font[1] : text instanceof Button ? 500 : 400, italic));
-        else text.setTypeface(Typeface.defaultFromStyle(italic ? Typeface.ITALIC : Typeface.NORMAL));
+        if (custom == null && plain != null && font[1] <= 0 && !italic) text.setTypeface(plain.getTypeface());
+        else text.setTypeface(face(custom, font[1] > 0 ? font[1] : text instanceof Button ? 500 : 400, italic));
         // The line height was set as what the old font lacked to reach it.
         activity.style.rescale(id, text);
+        activity.richText.refont(id, text);
+    }
+    private static Typeface face(Typeface custom, int weight, boolean italic) {
+        if (custom != null) return italic ? Typeface.create(custom, Typeface.ITALIC) : custom;
+        if (Build.VERSION.SDK_INT >= 28) return Typeface.create(Typeface.DEFAULT, weight, italic);
+        return Typeface.defaultFromStyle((weight >= 600 ? Typeface.BOLD : 0) | (italic ? Typeface.ITALIC : 0));
+    }
+    // The face of a run of a RichText (UiRichText): the node's where the run says nothing.
+    Typeface faceOf(int id, String file, int weight, boolean italic) {
+        if (file.isEmpty()) file = fontFiles.get(id);
+        int own = fonts.getOrDefault(id, new int[] {0, 0})[1];
+        return face(file != null ? typeface(file) : null, weight > 0 ? weight : own > 0 ? own : 400, italic || italics.contains(id));
     }
 
     // An int prop: the code in kind, the value in before.

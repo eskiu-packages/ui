@@ -28,6 +28,7 @@ public final class UiActivity extends Activity {
     native void nativeEvent(int id, int generation);
     native void nativeText(int id, int generation, String text);
     native void nativeSubmit(int id, int generation, String text);
+    native void nativeTextLink(int id, int generation, String link);
     native void nativeFocus(int id, int generation, int focused);
     native void nativeImage(int id, int generation, int loaded);
     native void nativeTick();
@@ -104,6 +105,7 @@ public final class UiActivity extends Activity {
     final UiInput input = new UiInput(this);
     final UiTree tree = new UiTree(this);
     final UiScrolls scrolls = new UiScrolls(this);
+    final UiRichText richText = new UiRichText(this);
     private float fontScale = 1f;
     private int nightMode;
     final UiStyle style = new UiStyle(this);
@@ -400,7 +402,7 @@ public final class UiActivity extends Activity {
         }
         root.removeAllViews();
         nodes.clear(); generations.clear(); props.clear(); access.clear(); input.clear(); style.clear(); pads.clear();
-        nativeViews.clear(); nativeTypes.clear(); scrolls.clear(); tree.modalIds.clear();
+        nativeViews.clear(); nativeTypes.clear(); scrolls.clear(); richText.clear(); tree.modalIds.clear();
         if (nativeReload(path) == 0) return;
         active = true;
         nativeDataDir(getFilesDir().getPath());
