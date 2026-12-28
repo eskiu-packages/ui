@@ -363,13 +363,13 @@ string android_manifest(Project* p, string setup_classes, bool package) {
         "      android:configChanges=\"uiMode|locale|layoutDirection|fontScale|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density\" >\n"
         "      <meta-data android:name=\"org.eskiu.ui.native\" android:value=\"%s\"/>\n%s"
         "      <intent-filter><action android:name=\"android.intent.action.MAIN\"/>"
-        "<category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter>\n%s"
+        "<category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter>\n%s%s"
         "    </activity>\n%s%s  </application>\n</manifest>\n",
         attribute.data == null ? "" : attribute.data,
         package ? "  <uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"36\"/>\n" : "",
         android_permissions(p), xml_escape(p.display.data), app_icon(p) != null ? " android:icon=\"@mipmap/ic_launcher\"" : "",
         android_splash_theme(p), package ? " android:debuggable=\"true\"" : "", setup_classes, android_splash_meta(p),
-        android_scheme(p), android_receivers(p), android_meta_data(p));
+        android_scheme(p), android_links(p), android_receivers(p), android_meta_data(p));
     return manifest.data;
 }
 

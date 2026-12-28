@@ -42,6 +42,7 @@ import "windows_app.esk";
 import "windows.esk";
 import "webapp.esk";
 import "yoga.esk";
+import "entitlements.esk";
 import "ios.esk";
 import "android.esk";
 import "gradle.esk";

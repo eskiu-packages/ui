@@ -1,0 +1,121 @@
+// The https links that open the app (ui.toml [app] links) and iOS's entitlements
+// ([ios.entitlements]): what the app may do that Apple signs it for.
+// Part of the ui tool (tools/ui/main.esk imports every part).
+
+// The hosts whose https links open the app: names such as example.com or *.example.com, not URLs.
+void app_link_hosts(Project* p, List<string>* out) {
+    p.config.all("app.links", out);
+    for (i in 0..out.size) {
+        string host = out.data[i];
+        bool good = host[0] != 0 && strchr(host, '.') != null;
+        for (int64 j = 0; host[j] != 0; j++) {
+            char c = host[j];
+            bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.';
+            if (!letter && !(c == '*' && j == 0 && host[1] == '.')) { good = false; }
+        }
+        if (!good) {
+            String message;
+            String_appendf(&message, "ui: ui.toml [app] links takes host names such as \"example.com\", not \"%s\"", host);
+            fail(message.data);
+        }
+    }
+}
+
+// The entitlements as plist entries, "" for none: true and false as booleans, an array as an
+// array (every package's values together), the rest as strings; and the links' domains.
+string ios_entitlement_entries(Project* p) {
+    string domains = "com.apple.developer.associated-domains";
+    List<String> keys;
+    defer fs_list_free(&keys);
+    p.config.keys("ios.entitlements.", &keys);
+    List<string> hosts;
+    defer hosts.free();
+    app_link_hosts(p, &hosts);
+    bool listed = false;
+    for (i in 0..keys.size) { if (String_eq_cstr(&keys.data[i], domains) == 1) { listed = true; } }
+    if (hosts.size > 0 && !listed) {
+        String name;
+        String_from(&name, domains);
+        keys.push(name);
+    }
+    String out;
+    for (i in 0..keys.size) {
+        String key;
+        defer String_free(&key);
+        String_appendf(&key, "ios.entitlements.%s", keys.data[i].data);
+        bool links = hosts.size > 0 && String_eq_cstr(&keys.data[i], domains) == 1;
+        String_appendf(&out, "<key>%s</key>", xml_escape(keys.data[i].data));
+        if (links || p.config.is_list(key.data)) {
+            List<string> values;
+            defer values.free();
+            p.config.all(key.data, &values);
+            String_append(&out, "<array>");
+            for (j in 0..values.size) { String_appendf(&out, "<string>%s</string>", xml_escape(values.data[j])); }
+            if (links) { for (j in 0..hosts.size) { String_appendf(&out, "<string>applinks:%s</string>", xml_escape(hosts.data[j])); } }
+            String_append(&out, "</array>\n");
+        } else {
+            string value = p.config.string(key.data);
+            if (strcmp(value, "true") == 0) { String_append(&out, "<true/>\n"); }
+            else if (strcmp(value, "false") == 0) { String_append(&out, "<false/>\n"); }
+            else { String_appendf(&out, "<string>%s</string>\n", xml_escape(value)); }
+        }
+    }
+    return out.data == null ? "" : out.data;
+}
+
+// An entitlements file at `path` with `entries`, written only when it changes.
+void entitlements_write(string path, string entries) {
+    String text;
+    defer String_free(&text);
+    String_appendf(&text, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+        "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n%s</dict></plist>\n", entries);
+    String before;
+    defer String_free(&before);
+    if (fs_read_text(path, &before) == 0 && String_eq_cstr(&before, text.data) == 1) { return; }
+    fs_write_text(path, text.data);
+}
+
+// The simulator's: its Keychain takes items only from an app with an application identifier
+// (else errSecMissingEntitlement).
+string ios_simulator_entitlements(Project* p, string out) {
+    String entries;
+    defer String_free(&entries);
+    string id = xml_escape(p.id.data);
+    string own = ios_entitlement_entries(p);
+    String_appendf(&entries, "<key>application-identifier</key><string>%s</string>\n", id);
+    if (strstr(own, "<key>keychain-access-groups</key>") == null) {
+        String_appendf(&entries, "<key>keychain-access-groups</key><array><string>%s</string></array>\n", id);
+    }
+    String_append(&entries, own);
+    string path = join(out, "simulator.entitlements");
+    entitlements_write(path, entries.data);
+    return path;
+}
+
+// The Xcode project's setting for them, or "": Xcode adds the team's identifiers, and the
+// capabilities to the app's id when it signs.
+string ios_xcode_entitlements(Project* p, string dir) {
+    string entries = ios_entitlement_entries(p);
+    if (entries[0] == 0) { return ""; }
+    string path = join(dir, "App.entitlements");
+    entitlements_write(path, entries);
+    String out;
+    String_appendf(&out, "\t\t\t\tCODE_SIGN_ENTITLEMENTS = %s;\n", pbx_quote(path));
+    return out.data;
+}
+
+// The intent filter of the https links: Android asks each host's assetlinks.json whether the app
+// may open them, and opens them in it with no question when it says so.
+string android_links(Project* p) {
+    List<string> hosts;
+    defer hosts.free();
+    app_link_hosts(p, &hosts);
+    if (hosts.size == 0) { return ""; }
+    String out;
+    String_append(&out, "      <intent-filter android:autoVerify=\"true\"><action android:name=\"android.intent.action.VIEW\"/>"
+        "<category android:name=\"android.intent.category.DEFAULT\"/><category android:name=\"android.intent.category.BROWSABLE\"/>"
+        "<data android:scheme=\"https\"/>");
+    for (i in 0..hosts.size) { String_appendf(&out, "<data android:host=\"%s\"/>", xml_escape(hosts.data[i])); }
+    String_append(&out, "</intent-filter>\n");
+    return out.data;
+}

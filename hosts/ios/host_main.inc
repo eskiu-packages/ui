@@ -442,6 +442,11 @@ static std::string driverCarry(const std::string &d) {
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
     ui_report_link(contexts.anyObject.URL.absoluteString.UTF8String);
 }
+// An https link to one of the app's hosts (ui.toml [app] links).
+- (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)activity {
+    if ([activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] && activity.webpageURL)
+        ui_report_link(activity.webpageURL.absoluteString.UTF8String);
+}
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     nodes = [NSMutableDictionary new];
 #ifdef UI_TEST
@@ -471,6 +476,8 @@ static std::string driverCarry(const std::string &d) {
     ui_report_data_dir(data.UTF8String);
     // A link the app was launched with waits for the app to start (ui_link).
     NSURL *launchURL = options.URLContexts.anyObject.URL;
+    for (NSUserActivity *activity in options.userActivities)
+        if (!launchURL && [activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb]) launchURL = activity.webpageURL;
     if (launchURL) ui_report_link(launchURL.absoluteString.UTF8String);
     else if (launchLink) ui_report_link(launchLink);
     events = [UiEvents new];

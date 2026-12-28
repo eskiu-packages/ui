@@ -32,6 +32,7 @@ import "../tools/ui/linux.esk";
 import "../tools/ui/windows_app.esk";
 import "../tools/ui/windows.esk";
 import "../tools/ui/yoga.esk";
+import "../tools/ui/entitlements.esk";
 import "../tools/ui/ios.esk";
 import "../tools/ui/android.esk";
 import "../tools/ui/gradle.esk";
@@ -57,9 +58,9 @@ int main() {
     fs_remove_all(dir);
     fs_mkdir_p(join(dir, "app"));
     fs_mkdir_p(join(dir, "pkg"));
-    fs_write_text(join(dir, "app/ui.toml"), "[android]\nfeatures = [\"android.hardware.camera.ar\"]\n\n[android.meta_data]\n\"com.google.ar.core\" = \"required\"\n");
+    fs_write_text(join(dir, "app/ui.toml"), "[app]\nlinks = [\"example.com\", \"*.example.org\"]\n\n[ios.entitlements]\n\"aps-environment\" = \"development\"\n\"com.apple.security.application-groups\" = [\"group.app\"]\n\n[android]\nfeatures = [\"android.hardware.camera.ar\"]\n\n[android.meta_data]\n\"com.google.ar.core\" = \"required\"\n");
     fs_write_text(join(dir, "pkg/ui.toml"),
-        "[android]\npermissions = [\"android.permission.CAMERA\"]\n\n[android.meta_data]\n"
+        "[app]\nlinks = [\"other.com\"]\n\n[ios.entitlements]\n\"com.apple.security.application-groups\" = [\"group.pkg\"]\n\"com.apple.developer.healthkit\" = true\n\n[android]\npermissions = [\"android.permission.CAMERA\"]\n\n[android.meta_data]\n"
         "\"com.google.ar.core\" = \"optional\"\nquoted = \"a \\\"b\\\" & <c>\"\n");
     Project p;
     String_from(&p.name, "app");
@@ -80,6 +81,15 @@ int main() {
     check(strstr(manifest, "android.permission.CAMERA") != null, "the package's other entries");
     check(strstr(manifest, "  <uses-feature android:name=\"android.hardware.camera.ar\"/>\n") != null, "[android] features");
     check(strstr(manifest, "<uses-feature") < application, "features before <application>");
+    string filter = strstr(manifest, "<intent-filter android:autoVerify=\"true\">");
+    check(filter != null && filter < activity_end, "[app] links in the activity");
+    check(strstr(manifest, "<data android:scheme=\"https\"/><data android:host=\"example.com\"/><data android:host=\"*.example.org\"/></intent-filter>") != null, "the links' hosts");
+    string entitlements = ios_entitlement_entries(&p);
+    check(strstr(entitlements, "<key>aps-environment</key><string>development</string>") != null, "an entitlement's string");
+    check(strstr(entitlements, "<key>com.apple.developer.healthkit</key><true/>") != null, "an entitlement's boolean");
+    check(strstr(entitlements, "<array><string>group.app</string><string>group.pkg</string></array>") != null, "the packages' arrays together");
+    check(strstr(entitlements, "<key>com.apple.developer.associated-domains</key><array><string>applinks:example.com</string>"
+        "<string>applinks:*.example.org</string></array>") != null, "the links as associated domains");
     printf("PASS manifest\n");
     return 0;
 }

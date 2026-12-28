@@ -6,6 +6,7 @@
 //   name = "Tasks"                       the name people see (default: the package's name)
 //   id = "com.example.tasks"             bundle id and Android package (default: org.eskiu.app.NAME)
 //   scheme = "tasks"                     links tasks://route open the app (ui_link, Navigator)
+//   links = ["example.com"]              https links to these hosts open the app
 //   icon = "assets/icon.png"             the app's icon: a square PNG, 1024 × 1024 or larger
 //   version = "1.2.0"                    the version people see (default: the package's version)
 //   build = "12"                         the build number stores order releases by (default "1")
@@ -35,6 +36,8 @@
 //   frameworks = ["CoreLocation"]        system frameworks to link
 //   [ios.plist]
 //   NSCameraUsageDescription = "Scan codes"   Info.plist entries
+//   [ios.entitlements]
+//   "com.apple.security.application-groups" = ["group.com.example.tasks"]
 //   [ios.spm]
 //   FirebaseAuth = { url = "https://github.com/firebase/firebase-ios-sdk", from = "11.0.0" }
 //
@@ -66,7 +69,7 @@
 // table's keys may also take an inline table of them. The reader knows this subset of TOML and stops at anything else with its line.
 
 // One value: its full key ("ios.frameworks", "ios.spm.FirebaseAuth.url") and its strings.
-struct ConfigEntry { String key; List<String> values; }
+struct ConfigEntry { String key; List<String> values; bool list; }
 
 struct Config { List<ConfigEntry> entries; }
 
@@ -153,6 +156,7 @@ void ConfigReader_value(ConfigReader* self, Config* config, string key) {
     } else if (c == '[') {
         ConfigEntry entry;
         String_from(&entry.key, key);
+        entry.list = true;
         self.at++;
         while (true) {
             self.skip(true);
@@ -237,6 +241,15 @@ string Config_string(Config* self, string key) {
         if (String_eq_cstr(&entry.key, key) == 1 && entry.values.size > 0) { return entry.values.data[0].data; }
     }
     return null;
+}
+
+// Whether `key`'s value is an array, even of one string.
+bool Config_is_list(Config* self, string key) {
+    for (i in 0..self.entries.size) {
+        ConfigEntry* entry = &self.entries.data[i];
+        if (String_eq_cstr(&entry.key, key) == 1) { return entry.list; }
+    }
+    return false;
 }
 
 // Every value of `key` over all the packages, each once, in order.

@@ -205,6 +205,7 @@ string build_ios_xcode(Project* p, string out, string app_object, List<String>* 
     if (team != null) {
         String_appendf(&signing, "\t\t\t\tCODE_SIGN_STYLE = Automatic;\n\t\t\t\tDEVELOPMENT_TEAM = %s;\n", pbx_quote(team));
     }
+    String_append(&signing, ios_xcode_entitlements(p, dir));
     if (ui_release) {
         String_append(&signing, "\t\t\t\tGCC_OPTIMIZATION_LEVEL = s;\n\t\t\t\tDEBUG_INFORMATION_FORMAT = \"dwarf-with-dsym\";\n"
             "\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = \"-O\";\n");
