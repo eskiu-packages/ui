@@ -372,6 +372,7 @@ libs = ["mfplat"]                # system libraries to link (-lmfplat)
 permissions = ["android.permission.ACCESS_FINE_LOCATION"]
 dependencies = ["com.google.android.material:material:1.12.0"]
 receivers = ["org.example.Alarm"]   # broadcast receivers in native/android, for the manifest
+boot_receivers = ["org.example.Boot"]   # run when the device starts (needs android.permission.RECEIVE_BOOT_COMPLETED)
 features = ["android.hardware.camera.ar"]   # <uses-feature>: Google Play lists the app only on such devices
 
 [android.window]                 # where the app is a window: a Meta Quest panel, a desktop mode

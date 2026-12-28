@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ui.toml`: `[android] boot_receivers`, broadcast receivers that run when the device starts.
 - Gamepads: `use_gamepad` (sticks, triggers and buttons for a `use_frame`), `use_gamepad_button`,
   and `use_input_kind` (touch, pointer, keyboard or gamepad, the last one used). On iOS, macOS,
   Android, Windows (XInput), Linux and the web.

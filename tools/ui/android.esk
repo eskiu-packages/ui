@@ -462,7 +462,8 @@ string android_permissions(Project* p) {
 }
 
 // The broadcast receivers native code declares (ui.toml [android] receivers, class names),
-// which the system can start while the app is not running: an alarm, a boot.
+// which the system can start while the app is not running (an alarm), and those of [android]
+// boot_receivers, which it runs when the device starts.
 string android_receivers(Project* p) {
     List<string> receivers;
     defer receivers.free();
@@ -470,6 +471,14 @@ string android_receivers(Project* p) {
     String out;
     for (i in 0..receivers.size) {
         String_appendf(&out, "    <receiver android:name=\"%s\" android:exported=\"false\"/>\n", xml_escape(receivers.data[i]));
+    }
+    List<string> boot;
+    defer boot.free();
+    p.config.all("android.boot_receivers", &boot);
+    for (i in 0..boot.size) {
+        String_appendf(&out, "    <receiver android:name=\"%s\" android:exported=\"false\">"
+            "<intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/></intent-filter></receiver>\n",
+            xml_escape(boot.data[i]));
     }
     return out.data == null ? "" : out.data;
 }
