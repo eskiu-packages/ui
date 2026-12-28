@@ -1,0 +1,30 @@
+# Rows as tall as their content (30, 50, 70 and 90 points): each where the ones before end, a
+# jump past rows never laid out lands on its row, and the end is the last row's.
+tap list
+clock settle
+expect item1 frame 0 30 300 50 in tall
+expect item3 frame 0 150 300 90 in tall
+expect ends text "ends 0"
+tap to120
+clock settle
+expect item120 frame 0 0 300 30 in tall
+expect item122 frame 0 80 300 70 in tall
+expect ends text "ends 0"
+tap last
+clock settle
+expect item199 frame 0 210 300 90 in tall
+expect ends text "ends 1"
+repeat 6 scroll tall -300
+clock settle
+expect ends text "ends 1"
+# Up past rows never laid out: the ones that show moved by what was scrolled and no more.
+expect item170 visible
+scroll tall -100000
+clock settle
+expect item0 frame 0 0 300 30 in tall
+expect item3 frame 0 150 300 90 in tall
+# Three columns with 10 points between them.
+expect cell1 frame 110 0 100 50 in grid
+expect cell3 frame 0 60 100 50 in grid
+scroll grid 1000
+expect cell19 frame 110 60 100 50 in grid

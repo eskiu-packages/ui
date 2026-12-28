@@ -58,6 +58,7 @@ void Scene(int scene) {
     }
     if (scene == 8) { PadScene(); }
     if (scene == 9) { SidewaysScene(); }
+    if (scene == 10) { ListScene(); }
     if (scene == 7) {
         Row(Style{test_id: "pair", width: 200, gap: 0}) {
             TextWith(Style{width: 50, test_id: "first"}, "First");
@@ -116,8 +117,26 @@ void App() {
             ButtonWith(Style{test_id: "rtl"}, "RTL") { scene.set(7); }
             ButtonWith(Style{test_id: "pad"}, "Pad") { scene.set(8); }
             ButtonWith(Style{test_id: "sideways"}, "Sideways") { scene.set(9); }
+            ButtonWith(Style{test_id: "list"}, "List") { scene.set(10); }
         }
         Scenes(scene.get());
+    }
+}
+
+// A list whose rows have their content's height, and one of three columns.
+void ListScene() {
+    *Signal<int> ends = use_signal<int>(0);
+    TextWith(Style{test_id: "ends"}, textf("ends %d", ends.get()));
+    ui_on_end_reached(void() { ends.set(ends.get() + 1); });
+    FlatListWith(Style{test_id: "tall", width: 300, height: 300}, ListOptions{estimated_height: 40}, 200, void(int i) {
+        Column(Style{height: 30 + (i % 4) * 20, background: kit.surface, test_id: textf("item%d", i)}) { Text(textf("Item %d", i)); }
+    });
+    FlatListWith(Style{test_id: "grid", width: 320, height: 110}, ListOptions{item_height: 50, columns: 3, gap: 10}, 20, void(int i) {
+        Column(Style{height: 50, background: kit.surface, test_id: textf("cell%d", i)}) { Text(textf("%d", i)); }
+    });
+    Row(Style{gap: 12}) {
+        ButtonWith(Style{test_id: "to120"}, "Item 120") { ui_scroll_to_item("tall", 120, false); }
+        ButtonWith(Style{test_id: "last"}, "Last") { ui_scroll_to_end("tall", false); }
     }
 }
 
