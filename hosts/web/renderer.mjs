@@ -1,5 +1,5 @@
 // Events back into the wasm app: 1 press, 2 change (text), 3 focus (1 or 0), 4 toggle
-// (1 or 0), 5 scroll (the offset in value, the viewport height in extra), 6 alert, 7 refresh,
+// (1 or 0), 5 scroll (the offset in value, the viewport's length in extra, the content's in width), 6 alert, 7 refresh,
 // 9 a native view's event (the payload in text, its name in extra), 10 the browser went to a
 // route (the route in text, its history index in value), 11 a node's frame (x in value, y in
 // extra, then width and height), 13 hover (1 entered, 0 left), 14 a slider's value,
@@ -13,6 +13,7 @@ import {styleProp, accent, clips, dropImageColor, layoutMotion, appear} from './
 export {applyLocale} from './access.mjs';
 import {createRing, frameOf, reveal, RING_CSS} from './input.mjs';
 export {startInput} from './input.mjs';
+import {scrollProp, layoutStops, moveTo, offsetOf, viewportOf, contentOf} from './scroll.mjs';
 import {createUpdates} from './updates.mjs';
 
 // Style.font: a font file loaded once as its own family, with the system font behind it while
@@ -58,7 +59,7 @@ export function uiDispatch(app, id, generation, kind = 1, text = null, value = 0
   else if (kind === 22) app._ui_dispatch_image(id, generation, value);
   else if (kind === 3) app._ui_dispatch_focus(id, generation, value);
   else if (kind === 4) app._ui_dispatch_toggle(id, generation, value);
-  else if (kind === 5) app._ui_dispatch_scroll(id, generation, value, extra);
+  else if (kind === 5) app._ui_dispatch_scroll(id, generation, value, extra, width);
   else if (kind === 6) app._ui_dispatch_alert(id, value);
   else if (kind === 13) app._ui_dispatch_hover(id, generation, value);
   else if (kind === 20) app._ui_dispatch_long_press(id, generation);
@@ -134,6 +135,8 @@ export function createHost(root, dispatch, views = {}) {
   let adopting = null;
   // The elements this commit's scrolls move to (command 14).
   const reveals = [];
+  // The scrolls this commit moves (command 15).
+  const moves = [];
   // The input the app focused in this commit (prop 3).
   let wantsFocus = 0;
   // A native view's instance by node id.
@@ -241,7 +244,7 @@ export function createHost(root, dispatch, views = {}) {
     }
   }
   if (typeof addEventListener === 'function') {
-    addEventListener('resize', () => reportLayouts());
+    addEventListener('resize', () => { reportLayouts(); checkScrolls(); });
     // Scrolling moves what is inside in the window: positions are checked again.
     addEventListener('scroll', () => { if (layouts.size) reportLayouts(); }, true);
   }
@@ -320,7 +323,17 @@ export function createHost(root, dispatch, views = {}) {
   });
   // Scroll does not bubble: listen in the capture phase. A virtual list also hears its
   // viewport once it is laid out.
-  const reportScroll = node => dispatch(...ids(node), 5, null, Math.round(node.scrollTop), Math.round(node.clientHeight));
+  const reportScroll = node => dispatch(...ids(node), 5, null, Math.round(offsetOf(node)), Math.round(viewportOf(node)), Math.round(contentOf(node)));
+  // Tells it again when its length or its content's changed since.
+  const checkScroll = node => {
+    layoutStops(node);
+    const lengths = `${viewportOf(node)} ${contentOf(node)}`;
+    if (node.dataset.listening !== 'true' || node.uiLengths === lengths) return;
+    node.uiLengths = lengths;
+    reportScroll(node);
+  };
+  const scrolls = new Set();
+  const checkScrolls = () => { for (const node of scrolls) if (node.isConnected) checkScroll(node); };
   root.addEventListener('scroll', event => {
     const node = event.target;
     if (node.dataset && kindOf(node) === 6 && node.dataset.listening === 'true') reportScroll(node);
@@ -360,7 +373,7 @@ export function createHost(root, dispatch, views = {}) {
       node.style.display = 'flex';
       node.style.flexDirection = m.kind === 2 ? 'row' : 'column';
       node.style.gap = '8px';
-      if (m.kind === 6) { node.style.overflow = 'auto'; node.style.flexShrink = '1'; }
+      if (m.kind === 6) { node.style.overflow = 'auto'; node.style.flexShrink = '1'; scrolls.add(node); }
     }
     if (m.kind === 5) node.type = 'text';
     // A word longer than its line breaks inside it rather than running out of the box.
@@ -392,7 +405,7 @@ export function createHost(root, dispatch, views = {}) {
     const container = CONTAINERS.has(kindOf(node));
     const px = v => v ? `${v}px` : '';
     const s = node.style;
-    if (styleProp(node, code, value) || ring.prop(node, code, value, cssColor)) return;
+    if (styleProp(node, code, value) || scrollProp(node, code, value) || ring.prop(node, code, value, cssColor)) return;
     switch (code) {
       case 1: if (container) s.gap = `${value}px`; break;
       case 2: case 73: case 74: case 75: case 76:
@@ -631,6 +644,7 @@ export function createHost(root, dispatch, views = {}) {
     else if (c.command === 12) update(c);
     // Once the commit is applied: the element may be new.
     else if (c.command === 14) reveals.push(c.strings);
+    else if (c.command === 15) moves.push(c.strings);
   }
   const update = createUpdates(dispatch, () => base());
   // The page's URL follows the app's first Navigator: routes are paths under the page's
@@ -745,16 +759,14 @@ export function createHost(root, dispatch, views = {}) {
           if (node.parentNode !== parent || node.nextSibling !== before) parent.insertBefore(node, before);
           if (parent !== root && disabledAbove(parent, root)) applyDisabled(node, root);
         } else if (m.op === 6) {
-          natives.get(m.id)?.dispose?.(); natives.delete(m.id); layouts.delete(m.id);
+          natives.get(m.id)?.dispose?.(); natives.delete(m.id); layouts.delete(m.id); scrolls.delete(node);
           dropImageColor(node);
           node.remove(); nodes.delete(m.id);
           if (modals.includes(node)) modals.splice(modals.indexOf(node), 1);
         }
         else if (m.op === 7 || m.op === 8) {
           node.dataset.listening = String(m.op === 7);
-          if (m.op === 7 && kindOf(node) === 6 && typeof requestAnimationFrame === 'function') {
-            requestAnimationFrame(() => { if (node.isConnected) reportScroll(node); });
-          }
+          if (m.op === 8) node.uiLengths = null;
         }
         else throw new Error(`unknown operation ${m.op}`);
       }
@@ -766,7 +778,12 @@ export function createHost(root, dispatch, views = {}) {
       if ((modals.length || trap.active) && typeof document.body !== 'undefined') trap.update(modals);
       if (wantsFocus) { nodes.get(wantsFocus)?.focus(); wantsFocus = 0; }
       for (const [id, margin] of reveals.splice(0)) reveal(nodes.get(Number(id)), Number(margin));
+      for (const [id, to, animated] of moves.splice(0)) {
+        const node = nodes.get(Number(id));
+        if (node) moveTo(node, Number(to), animated === '1');
+      }
       if (layouts.size) reportLayouts();
+      if (scrolls.size && typeof requestAnimationFrame === 'function') requestAnimationFrame(checkScrolls);
       if (!splashHeld) hideSplash();
     }
   };

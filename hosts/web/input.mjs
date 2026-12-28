@@ -24,9 +24,18 @@ export function frameOf(node) {
 export function reveal(node, margin) {
   if (!node?.isConnected) return;
   const smooth = !globalThis.uiVirtualClock && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let moved = 0;
+  let moved = 0, movedX = 0;
   for (let scroll = scrollOf(node); scroll; scroll = scrollOf(scroll)) {
     const box = node.getBoundingClientRect(), view = scroll.getBoundingClientRect();
+    if (scroll.uiSideways) {
+      const left = box.left - movedX - margin - view.left, right = box.right - movedX + margin - view.right;
+      const want = left < 0 || right - left > 0 && box.width + 2 * margin > view.width ? left : right > 0 ? right : 0;
+      const most = scroll.scrollWidth - scroll.clientWidth, rtl = getComputedStyle(scroll).direction === 'rtl';
+      const to = Math.max(rtl ? -most : 0, Math.min(rtl ? 0 : most, scroll.scrollLeft + want));
+      movedX += to - scroll.scrollLeft;
+      if (to !== scroll.scrollLeft) scroll.scrollTo({left: to, behavior: smooth ? 'smooth' : 'instant'});
+      continue;
+    }
     const top = box.top - moved - margin - view.top, bottom = box.bottom - moved + margin - view.bottom;
     const want = top < 0 || bottom - top > 0 && box.height + 2 * margin > view.height ? top : bottom > 0 ? bottom : 0;
     const to = Math.max(0, Math.min(scroll.scrollHeight - scroll.clientHeight, scroll.scrollTop + want));

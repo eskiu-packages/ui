@@ -3,6 +3,7 @@
 // what the core asks of the host (input, layout, logs, memory, its animations) and posts the
 // answer back.
 import {withStrings} from './renderer.mjs';
+import {moveTo, offsetOf} from './scroll.mjs';
 
 // The lines the page printed (console.log, warn, error, and uncaught errors), the last 500.
 const logs = [];
@@ -95,9 +96,9 @@ async function carry(app, host, d) {
     return '';
   }
   if (d.host === 'scroll') {
-    node.scrollTop += d.dy;
+    moveTo(node, offsetOf(node) + d.dy, false);
     node.dispatchEvent(new Event('scroll'));
-    return String(Math.round(node.scrollTop));
+    return String(Math.round(offsetOf(node)));
   }
   if (d.host === 'layout') {
     const rows = [];
