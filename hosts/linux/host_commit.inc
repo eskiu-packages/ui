@@ -340,118 +340,6 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
 
 static std::string dataDir;
 
-// libcurl, loaded on first use (no link-time dependency): fetch and remote images.
-struct Curl {
-    void *(*init)(void);
-    int (*setopt)(void *, int, ...);
-    int (*perform)(void *);
-    int (*getinfo)(void *, int, ...);
-    void (*cleanup)(void *);
-    void *(*slistAppend)(void *, const char *);
-    void (*slistFree)(void *);
-    const char *(*strerror)(int);
-    int (*globalInit)(long);
-};
-static Curl *curl(void) {
-    static Curl api;
-    static int state;
-    if (state) return state == 1 ? &api : nullptr;
-    state = 2;
-    const char *names[] = {"libcurl.so.4", "libcurl.so", "libcurl-gnutls.so.4", "libcurl.4.dylib", "libcurl.dylib"};
-    void *lib = nullptr;
-    for (const char *name : names) if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
-    if (!lib) return nullptr;
-#define UI_CURL(field, name) api.field = (decltype(api.field))dlsym(lib, name); if (!api.field) return nullptr;
-    UI_CURL(init, "curl_easy_init") UI_CURL(setopt, "curl_easy_setopt") UI_CURL(perform, "curl_easy_perform")
-    UI_CURL(getinfo, "curl_easy_getinfo") UI_CURL(cleanup, "curl_easy_cleanup") UI_CURL(slistAppend, "curl_slist_append")
-    UI_CURL(slistFree, "curl_slist_free_all") UI_CURL(strerror, "curl_easy_strerror") UI_CURL(globalInit, "curl_global_init")
-#undef UI_CURL
-    api.globalInit(3);
-    state = 1;
-    return &api;
-}
-
-struct FetchCall {
-    std::string url, method, headers, body, saveTo;
-    bool hasBody = false;
-    long timeoutMs = 0;
-};
-struct FetchResult {
-    int status = 0;
-    std::string body, headers;
-};
-
-static size_t curlWrite(char *data, size_t size, size_t count, void *out) {
-    ((std::string *)out)->append(data, size * count);
-    return size * count;
-}
-
-// One request with libcurl, on the calling thread.
-static FetchResult fetchNow(const FetchCall &call) {
-    FetchResult result;
-    Curl *api = curl();
-    if (!api) { result.body = "libcurl is not installed"; return result; }
-    void *handle = api->init();
-    void *list = nullptr;
-    size_t start = 0;
-    while (start < call.headers.size()) {
-        size_t end = call.headers.find('\n', start);
-        if (end == std::string::npos) end = call.headers.size();
-        std::string line = call.headers.substr(start, end - start);
-        if (line.find(':') != std::string::npos) list = api->slistAppend(list, line.c_str());
-        start = end + 1;
-    }
-    api->setopt(handle, 10002, call.url.c_str());
-    api->setopt(handle, 52, 1L);
-    api->setopt(handle, 99, 1L);
-    if (!call.method.empty() && call.method != "GET") api->setopt(handle, 10036, call.method.c_str());
-    if (call.method == "HEAD") api->setopt(handle, 44, 1L);
-    if (list) api->setopt(handle, 10023, list);
-    if (call.hasBody) {
-        api->setopt(handle, 60, (long)call.body.size());
-        api->setopt(handle, 10015, call.body.c_str());
-    }
-    if (call.timeoutMs > 0) api->setopt(handle, 155, call.timeoutMs);
-    std::string headerText;
-    api->setopt(handle, 20011, curlWrite);
-    api->setopt(handle, 10001, &result.body);
-    api->setopt(handle, 20079, curlWrite);
-    api->setopt(handle, 10029, &headerText);
-    int code = api->perform(handle);
-    if (code != 0) {
-        result.body = api->strerror(code);
-    } else {
-        long status = 0;
-        api->getinfo(handle, 0x200002, &status);
-        result.status = (int)status;
-        // The last response's headers (after redirects), "Name: value" lines.
-        size_t at = 0;
-        while (at < headerText.size()) {
-            size_t end = headerText.find('\n', at);
-            if (end == std::string::npos) end = headerText.size();
-            std::string line = headerText.substr(at, end - at);
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.rfind("HTTP/", 0) == 0) result.headers.clear();
-            else if (line.find(':') != std::string::npos) result.headers += line + "\n";
-            at = end + 1;
-        }
-    }
-    if (list) api->slistFree(list);
-    api->cleanup(handle);
-    return result;
-}
-
-static void httpGet(const std::string &url, std::function<void(int status, std::string body)> done) {
-    curl();
-    std::thread([url, done]() {
-        FetchCall call;
-        call.url = url;
-        call.method = "GET";
-        FetchResult result = fetchNow(call);
-        onMain([done, result]() { done(result.status, result.body); });
-    }).detach();
-}
-
 static void answerAlert(GObject *source, GAsyncResult *result, gpointer data) {
     int request = GPOINTER_TO_INT(data);
     GError *error = nullptr;
@@ -553,28 +441,9 @@ static void ui_host_command(int request, int command, int count, const char **st
     } else if (command == 9 && count >= 1) {
         announce(strings[0]);
     } else if (command == 10 && count >= 6) {
-        FetchCall call;
-        call.url = strings[0];
-        call.method = strings[1];
-        call.headers = strings[2];
-        call.body = strings[3];
-        call.timeoutMs = atol(strings[4]);
-        call.hasBody = strings[5][0] == '1';
-        if (count >= 7) call.saveTo = strings[6];
-        curl();
-        std::thread([call, request]() {
-            FetchResult result = fetchNow(call);
-            if (!call.saveTo.empty() && result.status >= 200 && result.status < 300) {
-                std::string temporary = call.saveTo + ".part";
-                FILE *file = fopen(temporary.c_str(), "wb");
-                bool ok = file && fwrite(result.body.data(), 1, result.body.size(), file) == result.body.size();
-                if (file) ok = fclose(file) == 0 && ok;
-                ok = ok && rename(temporary.c_str(), call.saveTo.c_str()) == 0;
-                if (ok) result.body.clear();
-                else { result.status = 0; result.body = "could not write " + call.saveTo; }
-            }
-            onMain([request, result]() { ui_dispatch_fetch(request, result.status, result.body.c_str(), result.headers.c_str()); });
-        }).detach();
+        startFetch(request, count, strings);
+    } else if (command == 16 && count >= 1) {
+        aboutFetch(request, strings[0]);
     }
 }
 

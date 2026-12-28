@@ -19,7 +19,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <atomic>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <thread>
@@ -527,6 +529,7 @@ static const int kUnset = -1000000;
 #include "host_access.inc"
 static bool quitting;
 #include "host_pads.inc"
+#include "host_fetch.inc"
 #include "host_commit.inc"
 #include "host_main.inc"
 #ifdef UI_TEST
