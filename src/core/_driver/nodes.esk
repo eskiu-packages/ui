@@ -122,6 +122,10 @@ string _ui_driver_prop_name(int code) {
     if (code == 101) { return "text_lines"; }
     if (code == 102) { return "letter_spacing"; }
     if (code == 103) { return "touch"; }
+    if (code == 104) { return "max_length"; }
+    if (code == 105) { return "read_only"; }
+    if (code == 106) { return "placeholder_color"; }
+    if (code == 107) { return "on_selection"; }
     return null;
 }
 
@@ -131,6 +135,7 @@ bool _ui_driver_prop_applies(int kind, int code, *int64 unset) {
     *unset = 0;
     if (code == 18) { *unset = -1; return kind == 9; }
     if (code == 19) { *unset = -1; return kind == 10; }
+    if (code >= 104) { *unset = code == 106 ? -1 : 0; return kind == 5; }
     if (code >= 101) { return kind == 3; }
     if (code == 22 || code >= 98) { return kind == 6; }
     if (code == 23) { *unset = -1; return kind == 14; }
@@ -188,14 +193,15 @@ void _ui_driver_tree_node(*String out, *Node node) {
     defer String_free(&props);
     if (node.kind != 0 && node.gap != 8) { String_appendf(&props, "\"gap\": %d", node.gap); any = true; }
     if (node.padding != 0) { String_appendf(&props, "%s\"padding\": %d", any ? ", " : "", node.padding); any = true; }
-    for (code in 4..94) {
+    for (code in 4..108) {
         if (node == ui.root) { break; }
+        if (code >= 94 && code < 104) { continue; }
         int64 unset = 0;
         if (!_ui_driver_prop_applies(node.kind, code, &unset)) { continue; }
         int64 value = node.props[code];
         if (value == unset) { continue; }
         String_appendf(&props, "%s\"%s\": ", any ? ", " : "", _ui_driver_prop_name(code));
-        if (code == 8 || code == 9 || code == 13 || code == 50) { String_appendf(&props, "\"#%08llx\"", value & 0xffffffff); }
+        if (code == 8 || code == 9 || code == 13 || code == 50 || code == 106) { String_appendf(&props, "\"#%08llx\"", value & 0xffffffff); }
         else { String_appendf(&props, "%lld", value); }
         any = true;
     }

@@ -19,7 +19,8 @@
 // on the node, 0 it left), 24 a gamepad button for the app (value the PadButton, extra 1 down),
 // 25 a button or key the focus navigation took (extra: _ui_dispatch_nav_event), 26 a link of a
 // RichText was pressed (text its link), 27 a request's progress (value 1
-// receiving; size and total in bytes). A fetch's body has `size` bytes. An event 4 or 14
+// receiving; size and total in bytes), 29 a text input's selection moved (value its start and
+// extra its end, in bytes of the text; 28 is the web host's). A fetch's body has `size` bytes. An event 4 or 14
 // with extra 1 comes from the navigation: the renderer does not show its value yet. A
 // layout's window position is in extra2 and extra3. A user's event (a press, an edit, a
 // toggle, a value, a refresh, a gesture, a submit) on a disabled node or one inside a
@@ -133,6 +134,8 @@ struct Ui {
     bool has_next_long_press;
     fn(string)->void next_submit;
     bool has_next_submit;
+    fn(int, int)->void next_selection;
+    bool has_next_selection;
     fn(bool)->void next_image;
     bool has_next_image;
     // ScrollWith's options and ui_on_scroll's handler for the next scroll, and the moves
@@ -152,6 +155,7 @@ struct Ui {
     bool has_next_on_end;
     int next_end_before;
     List<_ScrollMove> scroll_moves;
+    List<_TextPick> text_picks;
     // A list's rows were laid out other than estimated: it renders again before it shows.
     bool relist;
     // Destructors for the next element (ui_own).
@@ -412,7 +416,7 @@ bool ui_frame() {
         }
     }
     ui.dirty_memos.size = 0;
-    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && ui.scroll_moves.size == 0 && !_ui_nav_needs()) {
+    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && ui.scroll_moves.size == 0 && ui.text_picks.size == 0 && !_ui_nav_needs()) {
         _ui_free_frame_texts();
         return false;
     }
@@ -465,6 +469,7 @@ bool ui_frame() {
     ui.phase = 0;
     _ui_nav_render();
     _ui_scroll_frame();
+    _ui_selection_frame();
     // Commands asked for since the last frame go after the tree's mutations.
     if (ui.commands.len > 0) {
         ui.commit.room(ui.commands.len);
@@ -522,6 +527,12 @@ bool ui_event_text(int id, int generation, string text) {
 // only read during the call.
 bool ui_event_submit(int id, int generation, string text) {
     return ui_post(Event{id, generation, 21, 0, text});
+}
+
+// The host's side: the selection of a text input moved (ui_on_selection): it goes from byte
+// `start` of the field's text to byte `end`. Sent after the text of an edit that moves it.
+bool ui_event_selection(int id, int generation, int start, int end) {
+    return ui_post(Event{id: id, generation: generation, kind: 29, value: start, extra: end});
 }
 
 // The host's side: the user pressed a link of a RichText; `link` is only read during the call.
@@ -668,15 +679,11 @@ bool _ui_dispatch_now(*Event event) {
     }
     // A press on a modal is the user asking to close it (Escape, a back gesture).
     if (event.kind == 1 && (node.kind == 4 || node.kind == 8 || node.kind == 12)) { node.handler(); return true; }
-    // What the user changed is what the renderer shows now: recorded as sent, so a render
-    // that keeps the old value (the app refused the change) sends it back.
-    if (event.kind == 2 && node.kind == 5) {
-        string shown = node.text;
-        if (shown != null) { ui_retire(void() { free(shown); }); }
-        node.text = ui_copy(event.text);
-        node.on_text(event.text);
-        // Render the scope again even if the app ignored the edit, so its value wins.
-        _ui_schedule(node.parent);
+    if (event.kind == 2 && node.kind == 5) { _ui_edited(node, event.text); return true; }
+    if (event.kind == 29 && node.has_on_selection) {
+        int start = _ui_text_position(node.text, event.value);
+        int end = _ui_text_position(node.text, event.extra);
+        node.on_selection(start, end < start ? start : end);
         return true;
     }
     if (event.kind == 3 && node.kind == 5) {
@@ -740,7 +747,7 @@ bool _ui_dispatch_now(*Event event) {
 // and no commit in flight.
 bool ui_needs_frame() {
     if (ui == null || ui.in_flight) { return false; }
-    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || ui.scroll_moves.size > 0 || _ui_nav_needs() || _ui_memo_work();
+    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || ui.scroll_moves.size > 0 || ui.text_picks.size > 0 || _ui_nav_needs() || _ui_memo_work();
 }
 
 // Unmounts the tree, sends the last commit (the renderer must apply it at once) and frees
@@ -765,6 +772,7 @@ void ui_shutdown() {
     if (ui.has_next_long_press) { ui_release_closure(ui.next_long_press); }
     if (ui.has_next_pan) { ui_release_pan(ui.next_pan); }
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); }
+    if (ui.has_next_selection) { ui_release_selection(ui.next_selection); }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); }
     if (ui.has_next_link) { ui_release_text(ui.next_link); }
     String_free(&ui.next_spans); String_free(&ui.next_spans_text);
@@ -772,6 +780,8 @@ void ui_shutdown() {
     if (ui.has_next_on_end) { ui_release_closure(ui.next_on_end); }
     for (i in 0..ui.scroll_moves.size) { free(ui.scroll_moves.data[i].test_id); }
     ui.scroll_moves.free();
+    for (i in 0..ui.text_picks.size) { free(ui.text_picks.data[i].test_id); }
+    ui.text_picks.free();
     ui.timers.free();
     _ui_nav_shutdown();
     _ui_pads_shutdown();

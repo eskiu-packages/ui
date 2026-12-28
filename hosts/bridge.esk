@@ -52,6 +52,11 @@ void ui_dispatch_submit(int id, int generation, string text) {
     ui_event_submit(id, generation, text);
     if (ui_needs_frame()) { ui_host_schedule(); }
 }
+void ui_dispatch_selection(int id, int generation, int start, int end) {
+    if (!app_active) { return; }
+    ui_event_selection(id, generation, start, end);
+    if (ui_needs_frame()) { ui_host_schedule(); }
+}
 void ui_dispatch_link(int id, int generation, string link) {
     if (!app_active) { return; }
     ui_event_link(id, generation, link);

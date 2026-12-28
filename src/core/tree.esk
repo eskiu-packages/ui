@@ -34,7 +34,7 @@ struct Node {
     int gap;
     int padding;
     // The value last sent for each int prop (by code), so only a change is sent again.
-    int64[104] props;
+    int64[108] props;
     *Node parent;
     List<*Node> children;
     List<*Node> emitted;
@@ -114,6 +114,9 @@ struct Node {
     // ui_on_submit's handler (a TextInput's return key).
     fn(string)->void on_submit;
     bool has_on_submit;
+    // ui_on_selection's handler (a TextInput's selection).
+    fn(int, int)->void on_selection;
+    bool has_on_selection;
     // A RichText's runs, as sent (prop string 10), and ui_on_link's handler.
     string spans;
     fn(string)->void on_link;
@@ -431,6 +434,7 @@ void ui_unmount(*Node node) {
         if (node.has_on_long_press) { ui_release_closure(node.on_long_press); }
         if (node.has_on_pan) { ui_release_pan(node.on_pan); }
         if (node.has_on_submit) { ui_release_text(node.on_submit); }
+        if (node.has_on_selection) { ui_release_selection(node.on_selection); }
         if (node.has_on_image) { ui_release_bool(node.on_image); }
         if (node.has_on_link) { ui_release_text(node.on_link); }
         if (node.has_on_scroll) { ui_release_scroll(node.on_scroll); }
@@ -463,7 +467,8 @@ struct _ScrollMove { string test_id; int offset; bool animated; int item; int no
 // What an input element adds to an element: set by TextInput before ui_element.
 struct InputExtra { fn(string)->void on_text; fn(bool)->void on_focus; bool has_on_focus;
     string placeholder; int focused;
-    bool secure; int keyboard; int return_key; bool multiline; int capitalize; bool autocorrect; int autofill; }
+    bool secure; int keyboard; int return_key; bool multiline; int capitalize; bool autocorrect; int autofill;
+    int max_length; bool read_only; int64 placeholder_color; }
 
 // Whether the element being made is the same thing as `old`, of its kind: a list and a plain
 // scroll are not, nor native views of two types, nor a scroll that lost its RefreshControl or
@@ -626,6 +631,10 @@ bool _ui_same_element(*Node old, bool refresh) {
         if (node.has_on_submit) {
             fn(string)->void old_submit = node.on_submit;
             ui_retire(void() { ui_release_text(old_submit); });
+        }
+        if (node.has_on_selection) {
+            fn(int, int)->void old_selection = node.on_selection;
+            ui_retire(void() { ui_release_selection(old_selection); });
         }
         if (node.has_on_link) {
             fn(string)->void old_link = node.on_link;
@@ -793,6 +802,10 @@ bool _ui_same_element(*Node old, bool refresh) {
     node.on_submit = ui.next_submit;
     ui.has_next_submit = false;
     ui_prop(node, fresh, 72, node.has_on_submit ? 1 : 0, 0);
+    node.has_on_selection = ui.has_next_selection;
+    node.on_selection = ui.next_selection;
+    ui.has_next_selection = false;
+    ui_prop(node, fresh, 107, node.has_on_selection ? 1 : 0, 0);
     node.has_on_image = ui.has_next_image;
     node.on_image = ui.next_image;
     ui.has_next_image = false;
@@ -824,6 +837,9 @@ bool _ui_same_element(*Node old, bool refresh) {
         ui_prop(node, fresh, 69, extra.capitalize, 0);
         ui_prop(node, fresh, 70, extra.autocorrect ? 1 : 0, 1);
         ui_prop(node, fresh, 71, extra.autofill, 0);
+        ui_prop(node, fresh, 104, extra.max_length < 0 ? 0 : extra.max_length, 0);
+        ui_prop(node, fresh, 105, extra.read_only ? 1 : 0, 0);
+        ui_prop(node, fresh, 106, extra.placeholder_color, -1);
     }
     if (kind == 7) {
         string source = ui.next_source;

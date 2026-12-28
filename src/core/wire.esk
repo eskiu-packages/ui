@@ -28,7 +28,9 @@
 //              screen reader says that the platform has no translation of, in UiWords' order:
 //              mixed, expanded, collapsed, menu, menu item, alert, search, link; 14 move the scrolls around a node to show it: the
 //              node, its margin; 15 move a scroll: the node, the offset from its start, 1
-//              animated; 16 about the fetch the id is: "cancel", or "progress" to be told it),
+//              animated; 16 about the fetch the id is: "cancel", or "progress" to be told it;
+//              17 focus a text input and select its text: the node, and from and to which
+//              byte of it),
 //              u8 count, then
 //              that many strings, each a length u32, the bytes and a NUL
 // Int props: 1 gap, 2 padding, 3 focused (1 focus, 0 blur), 4 width, 5 height, 6 grow,
@@ -62,6 +64,9 @@
 // 84 image listener (1: the host reports an Image's load or failure with ui_dispatch_image).
 // 101 lines on a text (1 under it, 2 through it), 102 letter spacing (thousandths of a
 // point), 103 what the user does with a Text (1 selects it, 2 presses links in it: sent first).
+// A text input: 104 most text the user can type (UTF-16 units; 0: no limit), 105 read only (1:
+// its text can be selected, not edited), 106 placeholder color (RGBA, 0: the platform's), 107
+// selection listener (1: the host reports it with ui_dispatch_selection).
 // 85 line height (points; 0: the font's), 86 italic (1 or 0), 87 z index (stacking among
 // siblings; 0: the children's order), 88 clip (1: what falls outside the box, radius
 // included, is hidden), 89 a modal's presentation (Presentation: 0 the whole screen, 1 a

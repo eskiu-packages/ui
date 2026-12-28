@@ -45,6 +45,7 @@ import "elements/scroll.esk";
 import "elements/text.esk";
 import "elements/richtext.esk";
 import "elements/input.esk";
+import "elements/selection.esk";
 import "elements/media.esk";
 import "elements/lists.esk";
 import "elements/overlay.esk";

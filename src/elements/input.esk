@@ -26,9 +26,14 @@ void Slider(Style style, int value, int min, int max, escaping fn(int)->void on_
 // `multiline` takes several lines (return then starts a new one, and the field grows with
 // them up to its max_height). `capitalize` (a Capitalize) and `autocorrect` say how the
 // platform edits what is typed; `autofill` (an Autofill) says what the field is for, so the
-// platform can offer a saved password, a one-time code or a contact's email.
+// platform can offer a saved password, a one-time code or a contact's email. `max_length` is
+// the most the user can type or paste, counted as the platforms do (UTF-16 units: one for most
+// characters, two for most emojis; 0: no limit); what is over it is cut, and a longer `value`
+// is still shown. `read_only` shows text that can be selected and copied but not edited, without
+// the grayed look of Style.disabled. `placeholder_color` (0xRRGGBBAA) is the placeholder's.
 struct Input { Key key; string value; string placeholder; string label; int focused = -1; Style style;
-    bool secure; int keyboard; int return_key; bool multiline; int capitalize; bool autocorrect = true; int autofill; }
+    bool secure; int keyboard; int return_key; bool multiline; int capitalize; bool autocorrect = true; int autofill;
+    int max_length; bool read_only; int64 placeholder_color = -1; }
 
 // The keyboard a phone shows for a field (Input.keyboard): text, an email address, a whole
 // number, a number with decimals, a phone number, a URL, or search.
@@ -64,6 +69,9 @@ void _ui_input_options(*InputExtra extra, Input input) {
     extra.capitalize = input.capitalize;
     extra.autocorrect = input.autocorrect;
     extra.autofill = input.autofill;
+    extra.max_length = input.max_length;
+    extra.read_only = input.read_only;
+    extra.placeholder_color = input.placeholder_color;
 }
 
 // The field's style, with the Input's key and label.

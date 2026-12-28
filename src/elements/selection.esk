@@ -1,0 +1,118 @@
+// The selection of a text input: told to the app, and moved by it.
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// A selection to make once the next frame has rendered (internal).
+struct _TextPick { string test_id; int start; int end; }
+
+// The end of any text (internal).
+const int kTextEnd = 1000000000;
+
+// For the TextInput right after it: `handler` gets where the selection starts and where it
+// ends each time it moves, as byte positions in the field's text; both are the cursor when
+// nothing is selected.
+void ui_on_selection(escaping fn(int, int)->void handler) {
+    if (ui.has_next_selection) { ui_release_selection(ui.next_selection); }
+    ui.next_selection = handler;
+    ui.has_next_selection = true;
+}
+
+// Focuses the TextInput with `test_id` and selects its text from byte `start` to byte `end`,
+// once the next frame has rendered: with no `end`, puts the cursor at `start`. A position past
+// the text is its end, and one inside a character is the character's start. Nothing when there
+// is no such field.
+void ui_select_text(string test_id, int start, int end = -1) {
+    if (test_id == null) { return; }
+    if (start < 0) { start = 0; }
+    ui.text_picks.push(_TextPick{ui_copy(test_id), start, end < 0 ? start : end});
+}
+
+// Focuses the TextInput with `test_id` and selects all of its text, once the next frame has
+// rendered.
+void ui_select_all(string test_id) { ui_select_text(test_id, 0, kTextEnd); }
+
+// `at` as a position in `text`: inside it, at the start of a character (internal).
+int _ui_text_position(string text, int at) {
+    int length = text == null ? 0 : (int)strlen(text);
+    if (at >= length) { return length; }
+    if (at <= 0) { return 0; }
+    *uint8 bytes = (*uint8)text;
+    while (at > 0 && (bytes[at] & 0xC0) == 0x80) { at--; }
+    return at;
+}
+
+// The bytes of `text` that `max` UTF-16 units take, whole characters only: its length when it
+// has no more (internal).
+int _ui_text_limit(string text, int max) {
+    *uint8 bytes = (*uint8)text;
+    int at = 0;
+    int units = 0;
+    while (bytes[at] != 0) {
+        units += bytes[at] >= 0xF0 ? 2 : 1;
+        if (units > max) { return at; }
+        at++;
+        while ((bytes[at] & 0xC0) == 0x80) { at++; }
+    }
+    return at;
+}
+
+// The user edited a text input. What they typed is what the renderer shows now: recorded as
+// sent, so a render that keeps the old value (the app refused the change), or one cut at the
+// field's max_length, sends it back. A read_only field keeps its text (internal).
+void _ui_edited(*Node node, string text) {
+    string shown = node.text;
+    if (shown != null) { ui_retire(void() { free(shown); }); }
+    node.text = ui_copy(text);
+    if (node.props[105] == 0) {
+        int most = (int)node.props[104];
+        int length = most > 0 ? _ui_text_limit(text, most) : -1;
+        if (length >= 0 && text[length] != 0) {
+            string cut = _ui_copy_bytes(text, (int64)length);
+            defer free(cut);
+            node.on_text(cut);
+        } else { node.on_text(text); }
+    }
+    // Render the scope again even if the app ignored the edit, so its value wins.
+    _ui_schedule(node.parent);
+}
+
+// The text input with `test_id` at or under `node`, the screens that do not show left out, or
+// null (internal).
+*Node _ui_input_named(*Node node, string test_id) {
+    if (node.kind == 14 && node.props[23] == 0) { return null; }
+    if (node.kind == 5 && node.test_id != null && strcmp(node.test_id, test_id) == 0) { return node; }
+    for (i in 0..node.children.size) {
+        *Node found = _ui_input_named(node.children.data[i], test_id);
+        if (found != null) { return found; }
+    }
+    return null;
+}
+
+// Sends the selections asked for since the last frame (command 17), after its renders
+// (internal).
+void _ui_selection_frame() {
+    for (i in 0..ui.text_picks.size) {
+        _TextPick pick = ui.text_picks.data[i];
+        *Node node = _ui_input_named(ui.root, pick.test_id);
+        if (node != null) {
+            int start = _ui_text_position(node.text, pick.start);
+            int end = _ui_text_position(node.text, pick.end);
+            String id;
+            String from;
+            String to;
+            String_appendf(&id, "%d", node.id);
+            String_appendf(&from, "%d", start);
+            String_appendf(&to, "%d", end < start ? start : end);
+            List<string> strings;
+            strings.push(id.data);
+            strings.push(from.data);
+            strings.push(to.data);
+            ui_command(0, 17, &strings);
+            strings.free();
+            String_free(&id);
+            String_free(&from);
+            String_free(&to);
+        }
+        free(pick.test_id);
+    }
+    ui.text_picks.size = 0;
+}
