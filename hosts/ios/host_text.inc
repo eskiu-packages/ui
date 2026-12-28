@@ -92,7 +92,7 @@ static void applyColor(UiHostNode *node, UIColor *color) {
     if (node.kind == 3 && (richLabel(node) || [node.view isKindOfClass:UiRichView.class])) applyLabel(node);
 }
 
-@interface UiEvents (Input) <UITextViewDelegate>
+@interface UiEvents (Input) <UITextViewDelegate, UITextFieldDelegate>
 - (void)submit:(UITextField *)sender;
 @end
 
@@ -128,15 +128,23 @@ static NSString *inputText(UIView *view) {
 
 static void setInputText(UIView *view, NSString *text) {
     if ([inputText(view) isEqualToString:text]) return;
+    // The cursor stays at the end when it was there, else where it was.
+    UIView<UITextInput> *input = (UIView<UITextInput> *)view;
+    NSInteger at = [input offsetFromPosition:input.beginningOfDocument toPosition:input.selectedTextRange.start];
+    bool keep = input.isFirstResponder && input.selectedTextRange && at < (NSInteger)inputText(view).length;
     if ([view isKindOfClass:UITextField.class]) ((UITextField *)view).text = text;
     else if ([view isKindOfClass:UITextView.class]) {
         ((UITextView *)view).text = text;
         [view setNeedsLayout];
     }
+    if (!keep) return;
+    UITextPosition *place = [input positionFromPosition:input.beginningOfDocument offset:std::min(at, (NSInteger)text.length)];
+    if (place) input.selectedTextRange = [input textRangeFromPosition:place toPosition:place];
 }
 
 static UITextField *makeTextField(int id) {
     UITextField *field = [UITextField new];
+    field.delegate = events;
     field.borderStyle = UITextBorderStyleRoundedRect;
     field.font = [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:18]];
     field.tag = id;
@@ -196,11 +204,18 @@ static void applyInputPadding(UiHostNode *node) {
 }
 
 static void applyPlaceholder(UiHostNode *node) {
-    if ([node.view isKindOfClass:UITextField.class]) ((UITextField *)node.view).placeholder = node.placeholder;
+    UIColor *color = colorOf(node.hintColor);
+    if ([node.view isKindOfClass:UITextField.class]) {
+        UITextField *field = (UITextField *)node.view;
+        field.placeholder = node.placeholder;
+        if (color && node.placeholder.length)
+            field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:node.placeholder attributes:@{NSForegroundColorAttributeName: color}];
+    }
     else if ([node.view isKindOfClass:UiTextView.class]) {
         UiTextView *view = (UiTextView *)node.view;
         view.placeholderLabel.text = node.placeholder;
         view.placeholderLabel.font = view.font;
+        view.placeholderLabel.textColor = color ?: UIColor.placeholderTextColor;
         [view setNeedsLayout];
     }
 }
@@ -239,6 +254,15 @@ static void applySubmit(UiHostNode *node) {
     UITextField *field = (UITextField *)node.view;
     [field removeTarget:events action:@selector(submit:) forControlEvents:UIControlEventEditingDidEndOnExit];
     if (node.submit) [field addTarget:events action:@selector(submit:) forControlEvents:UIControlEventEditingDidEndOnExit];
+}
+
+// Read only: the text can be selected, with no keyboard (a one-line field refuses edits, below).
+static void applyReadOnly(UiHostNode *node) {
+    if ([node.view isKindOfClass:UITextField.class]) {
+        UITextField *field = (UITextField *)node.view;
+        field.inputView = node.readOnly ? [UIView new] : nil;
+        if (field.isFirstResponder) [field reloadInputViews];
+    } else applyEnabled(node);
 }
 
 // Input.multiline: the field becomes a text view, or back, in the same place, as the same
@@ -291,14 +315,22 @@ static void setMultiline(UiHostNode *node) {
     applyPlaceholder(node);
     applyTraits(node);
     applySubmit(node);
+    applyReadOnly(node);
     if (access) applyAccess(node);
     applyEnabled(node);
     YGNodeMarkDirty(node.yoga);
     if (focused) [view becomeFirstResponder];
 }
 
-// Props 65 to 72 on a text input; false when the code is not one of them.
+// Props 65 to 72 and 104 to 107 on a text input; false when the code is not one of them. The
+// core cuts what is typed past prop 104.
 static bool inputProp(UiHostNode *node, int code, int value) {
+    if (code >= 104 && code <= 107 && node.kind == 5) {
+        if (code == 105) { node.readOnly = value; applyReadOnly(node); }
+        else if (code == 106) { node.hintColor = value; applyPlaceholder(node); }
+        else if (code == 107) node.selecting = value;
+        return true;
+    }
     if (code < 65 || code > 72 || node.kind != 5) return false;
     if (code == 65) node.secure = value;
     else if (code == 66) node.keyboard = value;
@@ -312,11 +344,49 @@ static bool inputProp(UiHostNode *node, int code, int value) {
     return true;
 }
 
+// Tells the app where a field's selection is, once the edit that moved it was told.
+static void selectionMoved(int id) {
+    if (!nodes[@(id)].selecting) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UiHostNode *node = nodes[@(id)];
+        if (!node.selecting || !isTextInput(node.view)) return;
+        UIView<UITextInput> *input = (UIView<UITextInput> *)node.view;
+        UITextRange *range = input.selectedTextRange;
+        if (!range) return;
+        NSString *text = inputText(node.view);
+        auto unit = [&](size_t i) { return [text characterAtIndex:i]; };
+        int start = ui_bytes_of_units(unit, text.length, (size_t)[input offsetFromPosition:input.beginningOfDocument toPosition:range.start]);
+        int end = ui_bytes_of_units(unit, text.length, (size_t)[input offsetFromPosition:input.beginningOfDocument toPosition:range.end]);
+        // Kept one more, so 0 is "not told yet".
+        if (node.toldStart == start + 1 && node.toldEnd == end + 1) return;
+        node.toldStart = start + 1; node.toldEnd = end + 1;
+        ui_dispatch_selection(id, node.generation, start, end);
+    });
+}
+
+// Command 17: the field focused, its text selected between two bytes.
+static void selectText(int id, int from, int to) {
+    UiHostNode *node = nodes[@(id)];
+    if (!isTextInput(node.view)) return;
+    UIView<UITextInput> *input = (UIView<UITextInput> *)node.view;
+    [input becomeFirstResponder];
+    NSString *text = inputText(node.view);
+    auto unit = [&](size_t i) { return [text characterAtIndex:i]; };
+    UITextPosition *a = [input positionFromPosition:input.beginningOfDocument offset:(NSInteger)ui_units_of_bytes(unit, text.length, from)];
+    UITextPosition *b = [input positionFromPosition:input.beginningOfDocument offset:(NSInteger)ui_units_of_bytes(unit, text.length, to)];
+    if (a && b) input.selectedTextRange = [input textRangeFromPosition:a toPosition:b];
+}
+
 @implementation UiEvents (Input)
 - (void)submit:(UITextField *)sender {
     UiHostNode *node = nodes[@(sender.tag)];
     if (node && node.submit) ui_dispatch_submit((int)sender.tag, node.generation, sender.text.UTF8String ?: "");
 }
+- (BOOL)textField:(UITextField *)field shouldChangeCharactersInRange:(NSRange)range replacementString:(NSString *)text {
+    return !nodes[@(field.tag)].readOnly;
+}
+- (void)textFieldDidChangeSelection:(UITextField *)field { selectionMoved((int)field.tag); }
+- (void)textViewDidChangeSelection:(UITextView *)view { selectionMoved((int)view.tag); }
 - (void)textViewDidChange:(UITextView *)view {
     UiHostNode *node = nodes[@(view.tag)];
     [view setNeedsLayout];

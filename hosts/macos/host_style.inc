@@ -114,10 +114,12 @@ static void applyStyled(UiHostNode *node) {
     }
 }
 
+static void applyPlaceholder(UiHostNode *node);
 static void applyFont(UiHostNode *node) {
     if ([node.view isKindOfClass:NSButton.class]) applyButtonTitle(node);
     else if ([node.view isKindOfClass:NSTextField.class]) ((NSTextField *)node.view).font = fontOf(node);
     else if (isTextArea(node.view)) ((UiTextArea *)node.view).textView.font = fontOf(node);
+    if (node.kind == 5 && node.hintColor) applyPlaceholder(node);
     applyLabel(node);
     YGNodeMarkDirty(node.yoga);
 }

@@ -8,6 +8,7 @@
 #include "../grid.h"
 #include "../image_color.h"
 #include "../spans.h"
+#include "../text_units.h"
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
@@ -94,6 +95,9 @@ static bool driverHostRequest(const std::string &request, std::string &answer);
 // A text input's options (host_text.inc), and its placeholder, kept when its view changes.
 @property(nonatomic) int secure, multiline, autocorrect, autofill, submit;
 @property(nonatomic, copy) NSString *placeholder;
+// Read only, the placeholder's color, whether the app hears the selection, and the last it was
+// told (host_text.inc).
+@property(nonatomic) int readOnly, hintColor, selecting, toldStart, toldEnd;
 // Props 81 to 91 (host_props.inc), a label's text, whether the app set shrink, whether it
 // listens to its image, and whether a modal appeared.
 @property(nonatomic) int textAlign, maxLines, lineHeight, zIndex, layoutMs, presentation, appear;
@@ -300,6 +304,7 @@ static NSRect insetText(NSCell *cell, CGFloat inset, NSRect bounds) {
 // placeholder while it is empty.
 @interface UiTextView : NSTextView
 @property(nonatomic, copy) NSString *placeholder;
+@property(nonatomic, strong) NSColor *placeholderColor;
 @end
 @implementation UiTextView
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
@@ -320,13 +325,21 @@ static NSRect insetText(NSCell *cell, CGFloat inset, NSRect bounds) {
     if (self.string.length || !self.placeholder.length || !self.font) return;
     NSPoint at = NSMakePoint(self.textContainerInset.width + self.textContainer.lineFragmentPadding, self.textContainerInset.height);
     [self.placeholder drawAtPoint:at withAttributes:@{NSFontAttributeName: self.font,
-                                                      NSForegroundColorAttributeName: NSColor.placeholderTextColor}];
+                                                      NSForegroundColorAttributeName: self.placeholderColor ?: NSColor.placeholderTextColor}];
 }
 @end
 @interface UiTextArea : NSScrollView
 @property(nonatomic, strong) UiTextView *textView;
 @end
+static NSColor *backgroundOf(UiHostNode *node);
 @implementation UiTextArea
+// A scroll view clears its layer's background as it updates: the app's again.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer {
+    [super updateLayer];
+    UiHostNode *node = nodeOf(self);
+    if (node && !node.gradient) self.layer.backgroundColor = backgroundOf(node).CGColor;
+}
 @end
 
 static bool isField(NSView *view) { return [view isKindOfClass:UiTextField.class] || [view isKindOfClass:UiSecureField.class]; }

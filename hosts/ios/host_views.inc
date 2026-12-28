@@ -434,6 +434,8 @@ static void ui_host_command(int request, int command, int count, const char **st
         wantReveal(atoi(strings[0]), atoi(strings[1]));
     } else if (command == 15 && count >= 3) {
         wantScroll(atoi(strings[0]), atoi(strings[1]), strings[2][0] == '1');
+    } else if (command == 17 && count >= 3) {
+        selectText(atoi(strings[0]), atoi(strings[1]), atoi(strings[2]));
     } else if (command == 9 && count >= 1) {
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, @(strings[0]));
     } else if (command == 10 && count >= 6) {

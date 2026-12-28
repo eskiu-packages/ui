@@ -1,4 +1,4 @@
-// host_text.inc: a text input's editing options (props 65 to 72): a secure field, a multiline
+// host_text.inc: a text input's editing options (props 65 to 72, 104 to 107): a secure field, a multiline
 // text area that grows, spelling correction, autofill and submit on Enter. The keyboard,
 // return key and capitalization props have no AppKit equivalent. Part of host.mm, which
 // #includes it (one translation unit).
@@ -12,13 +12,24 @@ static NSString *inputText(NSView *view) {
     return @"";
 }
 
+// The text being edited: a text area's own view, or a field's editor while it has the focus.
+static NSText *editorOf(NSView *view) {
+    if (isTextArea(view)) return ((UiTextArea *)view).textView;
+    return [view isKindOfClass:NSTextField.class] ? ((NSTextField *)view).currentEditor : nil;
+}
+
 static void setInputText(NSView *view, NSString *text) {
     if ([inputText(view) isEqualToString:text]) return;
+    // The cursor stays at the end when it was there, else where it was.
+    NSText *editor = editorOf(view);
+    NSUInteger at = editor ? editor.selectedRange.location : NSNotFound;
+    bool keep = editor && at < editor.string.length;
     if (isTextArea(view)) {
         UiTextView *textView = ((UiTextArea *)view).textView;
         textView.string = text;
         [textView setNeedsDisplay:YES];
     } else if ([view isKindOfClass:NSTextField.class]) ((NSTextField *)view).stringValue = text;
+    if (keep && (editor = editorOf(view))) editor.selectedRange = NSMakeRange(std::min(at, (NSUInteger)editor.string.length), 0);
 }
 
 // The view for a text input's options: a field, a secure field or a text area.
@@ -56,11 +67,19 @@ static NSView *makeInput(UiHostNode *node) {
 }
 
 static void applyPlaceholder(UiHostNode *node) {
+    NSColor *color = node.hintColor ? colorOf(node.hintColor) : nil;
     if (isTextArea(node.view)) {
         UiTextView *text = ((UiTextArea *)node.view).textView;
         text.placeholder = node.placeholder;
+        text.placeholderColor = color;
         [text setNeedsDisplay:YES];
-    } else if (isField(node.view)) ((NSTextField *)node.view).placeholderString = node.placeholder;
+    } else if (isField(node.view)) {
+        NSTextField *field = (NSTextField *)node.view;
+        field.placeholderString = node.placeholder;
+        if (color && node.placeholder.length)
+            field.placeholderAttributedString = [[NSAttributedString alloc] initWithString:node.placeholder
+                attributes:@{NSForegroundColorAttributeName: color, NSFontAttributeName: field.font}];
+    }
 }
 
 // A text area's spelling: Input.autocorrect off turns checking, correction and replacement
@@ -106,6 +125,14 @@ static void applyTraits(UiHostNode *node) {
     field.contentType = type;
     NSText *editor = field.currentEditor;
     if ([editor isKindOfClass:NSTextView.class]) fieldSpelling((NSTextView *)editor, node.autocorrect != 0);
+}
+
+// Read only: the text can still be selected.
+static void applyReadOnly(UiHostNode *node) {
+    if (isTextArea(node.view)) { applyEnabled(node); return; }
+    if (!isField(node.view)) return;
+    ((NSTextField *)node.view).editable = !node.readOnly;
+    ((NSTextField *)node.view).selectable = YES;
 }
 
 // Input.secure or Input.multiline changed the view's class: the new view takes the old one's
@@ -161,6 +188,7 @@ static void swapInput(UiHostNode *node) {
     applyStyled(node);
     applyPlaceholder(node);
     applyTraits(node);
+    applyReadOnly(node);
     applyDirection(node);
     applyInputAlign(node);
     applyAreaLineHeight(node);
@@ -171,9 +199,59 @@ static void swapInput(UiHostNode *node) {
     if (focused) [window makeFirstResponder:isTextArea(view) ? ((UiTextArea *)view).textView : view];
 }
 
+// Tells the app where a field's selection is, once the edit that moved it was told. A window's
+// fields share an editor, whose delegate is the field.
+static void watchSelections(void) {
+    static id watching;
+    if (watching) return;
+    watching = [NSNotificationCenter.defaultCenter addObserverForName:NSTextViewDidChangeSelectionNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+        NSTextView *editor = note.object;
+        UiHostNode *(^owner)(void) = ^UiHostNode *{
+            UiHostNode *own = [editor isKindOfClass:UiTextView.class] ? nodeOf(editor) : nil;
+            NSObject *field = own ? nil : (NSObject *)editor.delegate;
+            return own ?: [field isKindOfClass:NSTextField.class] ? nodeOf((NSView *)field) : nil;
+        };
+        if (!owner().selecting) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UiHostNode *node = owner();
+            if (!node.selecting) return;
+            NSString *text = editor.string;
+            NSRange range = editor.selectedRange;
+            auto unit = [&](size_t i) { return [text characterAtIndex:i]; };
+            int start = ui_bytes_of_units(unit, text.length, range.location);
+            int end = ui_bytes_of_units(unit, text.length, range.location + range.length);
+            // Kept one more, so 0 is "not told yet".
+            if (node.toldStart == start + 1 && node.toldEnd == end + 1) return;
+            node.toldStart = start + 1; node.toldEnd = end + 1;
+            ui_dispatch_selection(node.nodeId, node.generation, start, end);
+        });
+    }];
+}
+
+// Command 17: the field focused, its text selected between two bytes.
+static void selectText(int id, int from, int to) {
+    NSView *view = nodes[@(id)].view;
+    if (!isTextArea(view) && !isField(view)) return;
+    if (!isTextArea(view) && !editorOf(view)) [view.window makeFirstResponder:view];
+    NSText *editor = editorOf(view);
+    if (isTextArea(view)) [view.window makeFirstResponder:editor];
+    NSString *text = editor.string;
+    auto unit = [&](size_t i) { return [text characterAtIndex:i]; };
+    size_t a = ui_units_of_bytes(unit, text.length, from), b = ui_units_of_bytes(unit, text.length, to);
+    editor.selectedRange = NSMakeRange(a, b - a);
+}
+
 // Props 65 to 72 on a text input; false when the code is not one of them. 66 (keyboard), 67
 // (return key) and 69 (capitalize) do not apply to a desktop text field.
 static bool inputProp(UiHostNode *node, int code, int value) {
+    if (code >= 104 && code <= 107 && node.kind == 5) {
+        // The core cuts what is typed past prop 104.
+        if (code == 105) { node.readOnly = value; applyReadOnly(node); }
+        else if (code == 106) { node.hintColor = value; applyPlaceholder(node); }
+        else if (code == 107) { node.selecting = value; if (value) watchSelections(); }
+        return true;
+    }
     if (code < 65 || code > 72 || node.kind != 5) return false;
     if (code == 65) { node.secure = value; swapInput(node); }
     else if (code == 68) { node.multiline = value; swapInput(node); }

@@ -118,7 +118,7 @@ static void applyEnabled(UiHostNode *node) {
     bool off = disabledAbove(node);
     bool control = node.kind == 4 || node.kind == 5 || node.kind == 9 || node.kind == 15;
     if (control && [node.view isKindOfClass:NSControl.class]) ((NSControl *)node.view).enabled = !off;
-    else if (isTextArea(node.view)) ((UiTextArea *)node.view).textView.editable = !off;
+    else if (isTextArea(node.view)) ((UiTextArea *)node.view).textView.editable = !off && !node.readOnly;
     if (off || node.access) applyAccess(node);
 }
 

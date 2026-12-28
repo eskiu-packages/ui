@@ -7,6 +7,7 @@
 #include "../grid.h"
 #include "../image_color.h"
 #include "../spans.h"
+#include "../text_units.h"
 #include "ui_native.h"
 #include <chrono>
 #include <cmath>
@@ -83,6 +84,9 @@ static std::string driverCarry(const std::string &directive);
 // A text input's options (host_input.inc), and what a swap between field and text view keeps.
 @property(nonatomic) int secure, keyboard, returnKey, multiline, capitalize, autocorrect, autofill, submit, padding, textColor;
 @property(nonatomic, copy) NSString *placeholder;
+// Read only, the placeholder's color, whether the app hears the selection, and the last it was
+// told (host_field.inc).
+@property(nonatomic) int readOnly, hintColor, selecting, toldStart, toldEnd;
 // Layout and text props since 73 (host_style.inc): the sides' padding (0: prop 2's), shrink,
 // text align and lines, line height, italic, z index, clip, layout animation, an image's
 // load listener, a modal's presentation and appearing, and the label's text.

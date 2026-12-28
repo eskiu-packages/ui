@@ -134,7 +134,7 @@ static int disabledCount;
 static void applyEnabled(UiHostNode *node) {
     bool off = disabledAbove(node);
     if ([node.view isKindOfClass:UIControl.class]) ((UIControl *)node.view).enabled = !off;
-    else if (node.kind == 5 && [node.view isKindOfClass:UITextView.class]) ((UITextView *)node.view).editable = !off;
+    else if (node.kind == 5 && [node.view isKindOfClass:UITextView.class]) ((UITextView *)node.view).editable = !off && !node.readOnly;
     if (off || node.access) applyAccess(node);
 }
 
