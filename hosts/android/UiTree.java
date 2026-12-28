@@ -41,7 +41,7 @@ final class UiTree {
                 TextView label = new UiRichText.Label(a); label.setTextSize(18); view = label;
                 a.style.defaultColor(id, label);
             } else if (kind == 5) {
-                EditText field = new EditText(a);
+                EditText field = new UiField(a, id);
                 field.setSingleLine(true);
                 field.setTextSize(18);
                 a.style.defaultColor(id, field);
@@ -123,15 +123,8 @@ final class UiTree {
         }
         View view = nodes.get(id);
         if (view == null) { UiActivity.require(op == 6, "unknown node " + id); return; }
-        if (op == 3 && view instanceof EditText) {
-            EditText field = (EditText)view;
-            if (!field.getText().toString().equals(text)) {
-                a.applying = true;
-                field.setText(text);
-                field.setSelection(text.length());
-                a.applying = false;
-            }
-        } else if (op == 3) ((TextView)view).setText(text);
+        if (op == 3 && view instanceof UiField) ((UiField)view).show(text);
+        else if (op == 3) ((TextView)view).setText(text);
         else if (op == 9) {
             // String props: 1 label, 2 placeholder, 3 image source, 4 native view type, 5 font file,
             // 8 accessibility value, 9 accessibility hint.
@@ -146,6 +139,7 @@ final class UiTree {
             // 57 to 64 accessibility (UiAccess), 65 to 72 a text input's editing (UiInput).
             if (kind >= 57 && kind <= 64) a.access.prop(id, view, kind, before);
             else if (kind >= 65 && kind <= 72) { if (view instanceof EditText) a.input.prop(id, (EditText)view, kind, before); }
+            else if (UiField.prop(view, kind, before)) {}
             else if (kind >= 94 && kind <= 97) a.pads.prop(id, kind, before);
             else if (a.scrolls.prop(id, view, kind, before)) {}
             else if (a.richText.prop(id, view, kind, before)) {}

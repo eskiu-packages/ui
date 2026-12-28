@@ -93,7 +93,13 @@ final class UiStyle {
     void defaultColor(int id, View view) {
         if (colored.contains(id) || !(view instanceof TextView) || view instanceof Button) return;
         ((TextView)view).setTextColor(themed(android.R.attr.textColorPrimary));
-        if (view instanceof EditText) ((EditText)view).setHintTextColor(themed(android.R.attr.textColorHint));
+        if (view instanceof UiField) { ((EditText)view).setHintTextColor(themed(android.R.attr.textColorHint)); ((UiField)view).hint(); }
+    }
+    // A field's placeholder the app gave no color: its text's, faded.
+    void fieldColor(int id, UiField field) {
+        if (!colored.contains(id)) { defaultColor(id, field); return; }
+        field.setHintTextColor((field.getCurrentTextColor() & 0x00ffffff) | 0x80000000);
+        field.hint();
     }
     // Dark mode turned on or off: texts with no color, and the window behind the app.
     void nightChanged() {
@@ -117,8 +123,7 @@ final class UiStyle {
             if (value == 0) { colored.remove(id); defaultColor(id, view); return true; }
             colored.add(id);
             ((TextView)view).setTextColor(UiProps.argb(value));
-            // A field's placeholder: its text color, faded.
-            if (view instanceof EditText) ((EditText)view).setHintTextColor((UiProps.argb(value) & 0x00ffffff) | 0x80000000);
+            if (view instanceof UiField) fieldColor(id, (UiField)view);
             return true;
         }
         if (code == 2 || (code >= 73 && code <= 76)) {

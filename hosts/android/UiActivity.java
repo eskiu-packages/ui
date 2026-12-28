@@ -28,6 +28,7 @@ public final class UiActivity extends Activity {
     native void nativeEvent(int id, int generation);
     native void nativeText(int id, int generation, String text);
     native void nativeSubmit(int id, int generation, String text);
+    native void nativeSelection(int id, int generation, int start, int end);
     native void nativeTextLink(int id, int generation, String link);
     native void nativeFocus(int id, int generation, int focused);
     native void nativeImage(int id, int generation, int loaded);
