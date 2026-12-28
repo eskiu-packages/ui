@@ -36,7 +36,12 @@ static std::string driverCarry(const std::string &directive);
 @property(nonatomic, copy) NSString *fontFile;
 @property(nonatomic) bool listening;
 @property(nonatomic) int kind;
-@property(nonatomic) CGFloat reportedViewport;
+@property(nonatomic) CGFloat reportedViewport, reportedContent;
+// Its lengths when it was laid out, and its offset then or since.
+@property(nonatomic) CGFloat laidViewport, laidContent, scrolledTo;
+// A scroll (apple_scroll.inc): whether it goes sideways, where it stops and whether it has no bar.
+@property(nonatomic) bool sideways, hidesBar;
+@property(nonatomic) int snap;
 // A native view's type and the view its factory made (kind 13).
 @property(nonatomic, copy) NSString *nativeType;
 @property(nonatomic, strong) UIView *nativeView;
@@ -430,7 +435,11 @@ static void applyBlur(UiHostNode *node, int radius) {
     if (!node.gradient) node.view.backgroundColor = UIColor.clearColor;
 }
 
+#include "../apple_scroll.inc"
+
 static void place(YGNodeRef yoga, UIView *parent) {
+    UiHostNode *owner = (__bridge UiHostNode *)YGNodeGetContext(yoga);
+    const CGFloat shift = owner && owner.sideways ? ui_scroll_size(yoga, true, layoutRTL).shift : 0;
     for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
         YGNodeRef child = YGNodeGetChild(yoga, i);
         // A hidden screen keeps its frame (it stays under a push's slide).
@@ -441,7 +450,7 @@ static void place(YGNodeRef yoga, UIView *parent) {
         // Only the size: a scroll view's bounds origin is its scroll offset.
         CGRect bounds = node.view.bounds;
         bounds.size = CGSizeMake(w, h);
-        CGPoint center = CGPointMake(YGNodeLayoutGetLeft(child) + w / 2, YGNodeLayoutGetTop(child) + h / 2);
+        CGPoint center = CGPointMake(YGNodeLayoutGetLeft(child) + shift + w / 2, YGNodeLayoutGetTop(child) + h / 2);
         UIView *view = node.view;
         // Style.layout_ms: a frame the layout changes moves there, once the view was placed.
         bool moves = node.layoutMs > 0 && node.placed && view.window && !UIAccessibilityIsReduceMotionEnabled() &&
@@ -470,10 +479,10 @@ static void place(YGNodeRef yoga, UIView *parent) {
             [CATransaction commit];
         }
         if (node.layoutListening) {
-            CGRect frame = CGRectMake(std::lround(YGNodeLayoutGetLeft(child)), std::lround(YGNodeLayoutGetTop(child)),
+            CGRect frame = CGRectMake(std::lround(YGNodeLayoutGetLeft(child) + shift), std::lround(YGNodeLayoutGetTop(child)),
                                       std::lround(YGNodeLayoutGetWidth(child)), std::lround(YGNodeLayoutGetHeight(child)));
             // The ancestors are placed already: the window position is final.
-            CGPoint at = [node.view.superview convertPoint:CGPointMake(YGNodeLayoutGetLeft(child), YGNodeLayoutGetTop(child)) toView:nil];
+            CGPoint at = [node.view.superview convertPoint:CGPointMake(YGNodeLayoutGetLeft(child) + shift, YGNodeLayoutGetTop(child)) toView:nil];
             CGPoint window = CGPointMake(std::lround(at.x), std::lround(at.y));
             if (!CGRectEqualToRect(frame, node.reportedFrame) || !CGPointEqualToPoint(window, node.reportedWindow)) {
                 node.reportedFrame = frame;
@@ -484,24 +493,7 @@ static void place(YGNodeRef yoga, UIView *parent) {
         }
         place(child, node.view);
     }
-    // A scroll view's content is as tall as its lowest child.
-    UiHostNode *owner = (__bridge UiHostNode *)YGNodeGetContext(yoga);
-    if (owner && [owner.view isKindOfClass:UIScrollView.class]) {
-        CGFloat bottom = 0;
-        for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
-            YGNodeRef child = YGNodeGetChild(yoga, i);
-            bottom = std::max(bottom, (CGFloat)(YGNodeLayoutGetTop(child) + YGNodeLayoutGetHeight(child)));
-        }
-        UIScrollView *scroll = (UIScrollView *)owner.view;
-        scroll.contentSize = CGSizeMake(YGNodeLayoutGetWidth(yoga), bottom + YGNodeLayoutGetPadding(yoga, YGEdgeBottom));
-        // A virtual list hears its viewport once laid out, and again when it changes size.
-        CGFloat viewport = YGNodeLayoutGetHeight(yoga);
-        if (owner.listening && viewport != owner.reportedViewport) {
-            owner.reportedViewport = viewport;
-            ui_dispatch_scroll((int)scroll.tag, owner.generation, (int)std::lround(scroll.contentOffset.y),
-                               (int)std::lround(viewport));
-        }
-    }
+    if (owner && owner.kind == 6) scrollSized(owner, yoga);
 }
 
 // A pressable: a touch on a descendant that does not handle touches (a label, a row) is the
@@ -600,10 +592,18 @@ static void revealFocused(void) {
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
     reportWindows();
     UiHostNode *node = nodes[@(scroll.tag)];
-    if (!node || !node.listening) return;
-    node.reportedViewport = scroll.bounds.size.height;
-    ui_dispatch_scroll((int)scroll.tag, node.generation, (int)std::lround(scroll.contentOffset.y),
-                       (int)std::lround(scroll.bounds.size.height));
+    if (!node) return;
+    scrollReport(node);
+}
+- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)target {
+    UiHostNode *node = nodes[@(scroll.tag)];
+    if (!node || node.snap <= 0) return;
+    UiScrollSpan span = scrollSpan(node);
+    CGFloat to = node.sideways ? target->x : target->y;
+    if (scrollFromRight(node)) to = span.most - to;
+    to = ui_scroll_stop(to, node.snap, span.viewport, span.most);
+    if (scrollFromRight(node)) to = span.most - to;
+    if (node.sideways) target->x = to; else target->y = to;
 }
 - (void)refresh:(UIRefreshControl *)sender {
     UIView *scroll = sender.superview;

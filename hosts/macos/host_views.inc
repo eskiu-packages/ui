@@ -1,11 +1,31 @@
 // host_views.inc: layout, events, timers and the node views. Part of host.mm, which #includes it (one translation unit).
 
+// A scroll takes the wheel that goes its way; what goes the other way is its parent's (a row
+// of cards inside a list).
+@interface UiScroll : NSScrollView
+@property(nonatomic) bool decided, passes;
+@end
+@implementation UiScroll
+- (void)scrollWheel:(NSEvent *)event {
+    CGFloat dx = std::fabs(event.scrollingDeltaX), dy = std::fabs(event.scrollingDeltaY);
+    bool gesture = event.phase != NSEventPhaseNone || event.momentumPhase != NSEventPhaseNone;
+    if (!gesture || event.phase == NSEventPhaseMayBegin || event.phase == NSEventPhaseBegan) self.decided = self.passes = false;
+    if (!self.decided && (dx > 0 || dy > 0)) {
+        self.decided = true;
+        self.passes = nodeOf(self).sideways ? dy > dx : dx > dy;
+    }
+    if (self.passes) [self.nextResponder scrollWheel:event]; else [super scrollWheel:event];
+}
+@end
+
 static void place(YGNodeRef yoga) {
+    UiHostNode *owner = (__bridge UiHostNode *)YGNodeGetContext(yoga);
+    const CGFloat shift = owner && owner.sideways ? ui_scroll_size(yoga, true, ui_layout_rtl()).shift : 0;
     for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
         YGNodeRef child = YGNodeGetChild(yoga, i);
         if (YGNodeStyleGetDisplay(child) == YGDisplayNone) continue;
         UiHostNode *node = (__bridge UiHostNode *)YGNodeGetContext(child);
-        CGFloat x = YGNodeLayoutGetLeft(child), y = YGNodeLayoutGetTop(child);
+        CGFloat x = YGNodeLayoutGetLeft(child) + shift, y = YGNodeLayoutGetTop(child);
         CGFloat w = YGNodeLayoutGetWidth(child), h = YGNodeLayoutGetHeight(child);
         bool animated = moveAnimated(node, NSMakeRect(x, y, w, h));
         [CATransaction begin];
@@ -34,24 +54,7 @@ static void place(YGNodeRef yoga) {
         }
         place(child);
     }
-    // A scroll's document is as tall as its lowest child.
-    UiHostNode *owner = (__bridge UiHostNode *)YGNodeGetContext(yoga);
-    if (owner && [owner.view isKindOfClass:NSScrollView.class] && !isTextArea(owner.view)) {
-        CGFloat bottom = 0;
-        for (size_t i = 0; i < YGNodeGetChildCount(yoga); ++i) {
-            YGNodeRef child = YGNodeGetChild(yoga, i);
-            bottom = std::max(bottom, (CGFloat)(YGNodeLayoutGetTop(child) + YGNodeLayoutGetHeight(child)));
-        }
-        NSScrollView *scroll = (NSScrollView *)owner.view;
-        CGFloat viewport = YGNodeLayoutGetHeight(yoga);
-        [scroll.documentView setFrameSize:NSMakeSize(YGNodeLayoutGetWidth(yoga),
-            std::max<CGFloat>(viewport, bottom + YGNodeLayoutGetPadding(yoga, YGEdgeBottom)))];
-        if (owner.listening && viewport != owner.reportedViewport) {
-            owner.reportedViewport = viewport;
-            ui_dispatch_scroll(owner.nodeId, owner.generation, (int)std::lround(scroll.contentView.bounds.origin.y),
-                               (int)std::lround(viewport));
-        }
-    }
+    if (owner && owner.kind == 6) scrollSized(owner, yoga);
 }
 
 // Scrolling moves what is inside in the window without a layout: the listened nodes' window
@@ -97,9 +100,26 @@ static void reportWindows(void) {
     reportWindows();
     UiHostNode *node = nodeOf(clip.superview);
     if (node) pullChecked(node, clip.bounds.origin.y);
-    if (!node || !node.listening) return;
-    node.reportedViewport = clip.bounds.size.height;
-    ui_dispatch_scroll(node.nodeId, node.generation, (int)std::lround(clip.bounds.origin.y), (int)std::lround(clip.bounds.size.height));
+    if (!node || node.kind != 6) return;
+    scrollReport(node);
+    [self stopLater:node];
+}
+// AppKit has no paging: once it is still, the scroll goes to its closest stop.
+- (void)stopLater:(UiHostNode *)node {
+    if (!node.snap) return;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(stop:) object:node];
+    if (!node.liveScroll) [self performSelector:@selector(stop:) withObject:node afterDelay:0.12];
+}
+- (void)stop:(UiHostNode *)node {
+    if (!node.view.window || !node.snap || node.liveScroll || !scrollAnimates()) return;
+    UiScrollSpan span = scrollSpan(node);
+    CGFloat to = ui_scroll_stop(span.at, node.snap, span.viewport, span.most);
+    if (std::fabs(to - span.at) >= 1) scrollGo(node, to, true);
+}
+- (void)liveScroll:(NSNotification *)note {
+    UiHostNode *node = nodeOf(note.object);
+    node.liveScroll = [note.name isEqualToString:NSScrollViewWillStartLiveScrollNotification];
+    if (node) [self stopLater:node];
 }
 - (void)pan:(NSPanGestureRecognizer *)gesture {
     UiHostNode *node = nodeOf(gesture.view);
@@ -290,7 +310,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         } else if (kind == 13) {
             node.view = [UiView new];
         } else if (kind == 6) {
-            NSScrollView *scroll = [NSScrollView new];
+            UiScroll *scroll = [UiScroll new];
             scroll.drawsBackground = NO;
             scroll.hasVerticalScroller = YES;
             scroll.autohidesScrollers = YES;
@@ -301,6 +321,8 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             scroll.contentView.postsBoundsChangedNotifications = YES;
             [NSNotificationCenter.defaultCenter addObserver:events selector:@selector(scrolled:)
                                                        name:NSViewBoundsDidChangeNotification object:scroll.contentView];
+            for (NSNotificationName name in @[NSScrollViewWillStartLiveScrollNotification, NSScrollViewDidEndLiveScrollNotification])
+                [NSNotificationCenter.defaultCenter addObserver:events selector:@selector(liveScroll:) name:name object:scroll];
             [viewNodes setObject:node forKey:document];
             node.view = scroll;
             YGNodeStyleSetFlexDirection(node.yoga, YGFlexDirectionColumn);
@@ -330,7 +352,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
     if (op == 9 && node.yoga) ui_grid_tracks(node.yoga, kind, text);
     if (op == 2) {
         // Props: the code in kind, the value in before.
-        if (accessProp(node, kind, before) || inputProp(node, kind, before) || styleProp(node, kind, before) || ringProp(node, kind, before)) {}
+        if (accessProp(node, kind, before) || inputProp(node, kind, before) || styleProp(node, kind, before) || scrollProp(node, kind, before) || ringProp(node, kind, before)) {}
         else if (kind == 1) YGNodeStyleSetGap(node.yoga, YGGutterAll, before);
         else if (kind == 2) {
             YGNodeStyleSetPadding(node.yoga, YGEdgeAll, before);
@@ -502,10 +524,12 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
         if ([node.view isKindOfClass:NSScrollView.class]) {
             [NSNotificationCenter.defaultCenter removeObserver:events name:NSViewBoundsDidChangeNotification
                                                         object:((NSScrollView *)node.view).contentView];
+            [NSNotificationCenter.defaultCenter removeObserver:events name:nil object:node.view];
         }
         ui_grid_free(node.yoga);
         [nodes removeObjectForKey:@(id)];
     } else if (op == 7 || op == 8) {
         node.listening = op == 7;
+        if (op == 8) node.reportedViewport = 0;
     } else { fprintf(stderr, "ui host: unknown op %d\n", op); abort(); }
 }

@@ -425,11 +425,8 @@ static std::string driverCarry(const std::string &d) {
     }
     if (op == "scroll") {
         if (![view isKindOfClass:UIScrollView.class]) return "error: not a scroll view";
-        UIScrollView *scroll = (UIScrollView *)view;
-        CGFloat most = std::max<CGFloat>(0, scroll.contentSize.height - scroll.bounds.size.height);
-        CGFloat y = std::min(most, std::max<CGFloat>(0, scroll.contentOffset.y + driverNumber(d, "dy")));
-        [scroll setContentOffset:CGPointMake(scroll.contentOffset.x, y) animated:NO];
-        return std::to_string((int)std::lround(y));
+        UiHostNode *node = nodes[@(view.tag)];
+        return std::to_string((int)std::lround(scrollGo(node, scrollSpan(node).at + driverNumber(d, "dy"), false)));
     }
     return "error: the iOS host does not know " + op;
 }

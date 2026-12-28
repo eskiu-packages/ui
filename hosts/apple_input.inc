@@ -109,46 +109,40 @@ static void revealWanted(void) {
     UiAppleView *view = nodes[@(revealId)].view;
     revealId = 0;
     if (!view.window) return;
-    bool animate = true;
-#ifdef UI_TEST
-    animate = !clockFrozen;
-#endif
-#if TARGET_OS_IPHONE
-    if (UIAccessibilityIsReduceMotionEnabled()) animate = false;
-#else
-    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) animate = false;
-#endif
     // Each scroll around it moves as little as it takes; the ones outside see it where the
     // ones inside leave it.
-    CGFloat moved = 0;
+    CGSize moved = CGSizeZero;
     for (UiAppleView *up = view.superview; up; up = up.superview) {
         if (!isScroll(up)) continue;
-        CGRect box = CGRectInset(CGRectOffset(frameInWindow(view), 0, -moved), 0, -revealMargin), room = frameInWindow(up);
-        CGFloat above = CGRectGetMinY(box) - CGRectGetMinY(room), below = CGRectGetMaxY(box) - CGRectGetMaxY(room);
-        CGFloat want = above < 0 || (below > 0 && box.size.height > room.size.height) ? above : below > 0 ? below : 0;
-#if TARGET_OS_IPHONE
-        UIScrollView *scroll = (UIScrollView *)up;
-        CGFloat from = scroll.contentOffset.y, most = scroll.contentSize.height - scroll.bounds.size.height;
-#else
-        NSScrollView *scroll = (NSScrollView *)up;
-        NSClipView *clip = scroll.contentView;
-        CGFloat from = clip.bounds.origin.y, most = NSHeight(scroll.documentView.frame) - NSHeight(clip.bounds);
-#endif
-        CGFloat to = std::max<CGFloat>(0, std::min(most, from + want));
-        if (!want || to == from) continue;
-        moved += to - from;
-#if TARGET_OS_IPHONE
-        [scroll setContentOffset:CGPointMake(scroll.contentOffset.x, to) animated:animate];
-#else
-        if (animate) [clip.animator setBoundsOrigin:NSMakePoint(clip.bounds.origin.x, to)];
-        else [clip scrollToPoint:NSMakePoint(clip.bounds.origin.x, to)];
-        [scroll reflectScrolledClipView:clip];
-#endif
+        UiHostNode *node = nodeOf(up);
+        CGRect box = CGRectInset(CGRectOffset(frameInWindow(view), -moved.width, -moved.height), -revealMargin, -revealMargin);
+        CGRect room = frameInWindow(up);
+        CGFloat before = node.sideways ? CGRectGetMinX(box) - CGRectGetMinX(room) : CGRectGetMinY(box) - CGRectGetMinY(room);
+        CGFloat after = node.sideways ? CGRectGetMaxX(box) - CGRectGetMaxX(room) : CGRectGetMaxY(box) - CGRectGetMaxY(room);
+        bool longer = node.sideways ? box.size.width > room.size.width : box.size.height > room.size.height;
+        CGFloat want = before < 0 || (after > 0 && longer) ? before : std::max<CGFloat>(after, 0);
+        if (!want) continue;
+        // The offset counts from the right in a sideways scroll laid out right to left.
+        CGFloat sign = scrollFromRight(node) ? -1 : 1, from = scrollSpan(node).at;
+        CGFloat by = (scrollGo(node, from + sign * want, true) - from) * sign;
+        if (node.sideways) moved.width += by; else moved.height += by;
     }
+}
+
+static bool scrollAnimates(void) {
+#ifdef UI_TEST
+    if (clockFrozen) return false;
+#endif
+#if TARGET_OS_IPHONE
+    return !UIAccessibilityIsReduceMotionEnabled();
+#else
+    return !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+#endif
 }
 
 // What the navigation draws of a commit, once it is laid out.
 static void settleInput(void) {
+    if (!scrollMoves.empty()) scrollWanted();
     if (revealId) revealWanted();
     if (ringNode || ringLayer.superlayer) placeRing();
 }

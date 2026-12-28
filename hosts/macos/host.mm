@@ -41,7 +41,14 @@ static bool driverHostRequest(const std::string &request, std::string &answer);
 @property(nonatomic) bool listening;
 @property(nonatomic) int kind;
 @property(nonatomic) int nodeId;
-@property(nonatomic) CGFloat reportedViewport;
+@property(nonatomic) CGFloat reportedViewport, reportedContent;
+// Its lengths when it was laid out, and its offset then or since.
+@property(nonatomic) CGFloat laidViewport, laidContent, scrolledTo;
+// A scroll (apple_scroll.inc): whether it goes sideways, where it stops and whether it has no bar.
+@property(nonatomic) bool sideways, hidesBar;
+@property(nonatomic) int snap;
+// The trackpad moves it now.
+@property(nonatomic) bool liveScroll;
 // A native view's type and the view its factory made (kind 13).
 @property(nonatomic, copy) NSString *nativeType;
 @property(nonatomic, strong) NSView *nativeView;
@@ -630,6 +637,7 @@ static bool ringProp(UiHostNode *node, int code, int value);
 
 #include "host_style.inc"
 #include "host_props.inc"
+#include "../apple_scroll.inc"
 #include "host_views.inc"
 #include "host_access.inc"
 #include "host_text.inc"

@@ -45,6 +45,8 @@ static void ui_host_command(int request, int command, int count, const char **st
                                                          performanceTime:NSHapticFeedbackPerformanceTimeNow];
     } else if (command == 14 && count >= 2) {
         wantReveal(atoi(strings[0]), atoi(strings[1]));
+    } else if (command == 15 && count >= 3) {
+        wantScroll(atoi(strings[0]), atoi(strings[1]), strings[2][0] == '1');
     } else if (command == 9 && count >= 1) {
         NSAccessibilityPostNotificationWithUserInfo(mainWindow, NSAccessibilityAnnouncementRequestedNotification, @{
             NSAccessibilityAnnouncementKey: @(strings[0]), NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
@@ -421,13 +423,8 @@ static std::string driverCarry(const std::string &d) {
     }
     if (op == "scroll") {
         if (![view isKindOfClass:NSScrollView.class]) return "error: not a scroll view";
-        NSScrollView *scroll = (NSScrollView *)view;
-        NSClipView *clip = scroll.contentView;
-        CGFloat most = std::max<CGFloat>(0, NSHeight([scroll.documentView frame]) - NSHeight(clip.bounds));
-        CGFloat y = std::min(most, std::max<CGFloat>(0, clip.bounds.origin.y + driverNumber(d, "dy")));
-        [clip scrollToPoint:NSMakePoint(clip.bounds.origin.x, y)];
-        [scroll reflectScrolledClipView:clip];
-        return std::to_string((int)std::lround(y));
+        UiHostNode *node = nodeOf(view);
+        return std::to_string((int)std::lround(scrollGo(node, scrollSpan(node).at + driverNumber(d, "dy"), false)));
     }
     return "error: the macOS host does not know " + op;
 }

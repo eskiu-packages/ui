@@ -125,6 +125,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
             scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
             scroll.tag = id;
             scroll.delegate = events;
+            node.nodeId = id;
             node.view = scroll;
             YGNodeStyleSetFlexDirection(node.yoga, YGFlexDirectionColumn);
             YGNodeStyleSetOverflow(node.yoga, YGOverflowScroll);
@@ -153,7 +154,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
     if (op == 9 && node.yoga) ui_grid_tracks(node.yoga, kind, text);
     if (op == 2) {
         // Props: the code in kind (1 gap, 2 padding, 3 focused), the value in before.
-        if (accessProp(node, kind, before) || inputProp(node, kind, before) || styleProp(node, kind, before) || ringProp(node, kind, before)) {}
+        if (accessProp(node, kind, before) || inputProp(node, kind, before) || styleProp(node, kind, before) || scrollProp(node, kind, before) || ringProp(node, kind, before)) {}
         else if (kind == 1) YGNodeStyleSetGap(node.yoga, YGGutterAll, before);
         else if (kind == 2) {
             YGNodeStyleSetPadding(node.yoga, YGEdgeAll, before);
@@ -358,6 +359,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
         [nodes removeObjectForKey:@(id)];
     } else if (op == 7 || op == 8) {
         node.listening = op == 7;
+        if (op == 8) node.reportedViewport = 0;
         if (![node.view isKindOfClass:UIScrollView.class]) node.view.userInteractionEnabled = op == 7;
     }
     else { fprintf(stderr, "ui host: unknown op %d\n", op); abort(); }
@@ -429,6 +431,8 @@ static void ui_host_command(int request, int command, int count, const char **st
         else hideSplash();
     } else if (command == 14 && count >= 2) {
         wantReveal(atoi(strings[0]), atoi(strings[1]));
+    } else if (command == 15 && count >= 3) {
+        wantScroll(atoi(strings[0]), atoi(strings[1]), strings[2][0] == '1');
     } else if (command == 9 && count >= 1) {
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, @(strings[0]));
     } else if (command == 10 && count >= 6) {
