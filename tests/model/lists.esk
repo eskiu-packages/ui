@@ -77,6 +77,59 @@ void refresh_control() {
     ui_shutdown(); balanced("refresh leak");
 }
 
+ScrollPosition scrolled;
+
+*Signal<bool> sideways;
+
+*Signal<bool> followed;
+
+void scrolls() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui_mount() {
+        sideways = use_signal<bool>(true);
+        followed = use_signal<bool>(true);
+        if (followed.get()) { ui_on_scroll(void(ScrollPosition p) { scrolled = p; }); }
+        ScrollWith(Style{test_id: "cards"}, ScrollOptions{horizontal: sideways.get(), snap: 120, hide_indicator: true}) {
+            text_number(1);
+        }
+    }
+    ui_frame();
+    *Node cards = ui.root.children.data[0];
+    check(prop_value(2, 98) == 1 && prop_value(2, 99) == 120 && prop_value(2, 100) == 1, "the options are props");
+    int created = -1;
+    int first_prop = -1;
+    int listens = 0;
+    for (i in 0..mutation_count) {
+        if (mutation_ops[i] == 1 && mutation_ids[i] == cards.id) { created = i; }
+        if (mutation_ops[i] == 2 && mutation_ids[i] == cards.id && first_prop < 0) { first_prop = i; }
+        if (mutation_ops[i] == 7 && mutation_ids[i] == cards.id) { listens++; }
+    }
+    check(first_prop == created + 1 && mutation_kinds[first_prop] == 98, "which way it goes comes first");
+    check(listens == 1, "a scroll with a handler is listened to");
+    ui_event_scroll(cards.id, cards.generation, 240, 300, 900);
+    check(scrolled.offset == 240 && scrolled.viewport == 300 && scrolled.content == 900, "the handler gets where it is");
+    check(!ui_frame(), "a scroll renders nothing by itself");
+
+    ui_scroll_to("cards", 360);
+    ui_scroll_to("nothing", 10);
+    check(ui_needs_frame(), "a move asks for a frame");
+    ui_frame();
+    check(count_prop(10, 15) == 1, "one move goes out, the unknown scroll's does not");
+
+    followed.set(false); ui_frame();
+    int unlistens = 0;
+    for (i in 0..mutation_count) { if (mutation_ops[i] == 8 && mutation_ids[i] == cards.id) { unlistens++; } }
+    check(unlistens == 1, "without a handler it is not listened to");
+    int before = cards.id;
+    int generation = cards.generation;
+    sideways.set(false); ui_frame();
+    *Node turned = ui.root.children.data[0];
+    check(turned.id != before || turned.generation != generation, "a scroll that turns is another one");
+    ui_scroll_to("cards", 10);
+    ui_shutdown(); balanced("scroll leak");
+}
+
 // ListSignal: a model's list and a scope's list render their readers again when they
 // change, a change during a render waits for it, and both free their storage.
 *ListSignal<int> model_list;

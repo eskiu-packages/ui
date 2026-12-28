@@ -116,6 +116,9 @@ string _ui_driver_prop_name(int code) {
     if (code == 91) { return "appear"; }
     if (code == 92) { return "hue"; }
     if (code == 93) { return "saturation"; }
+    if (code == 98) { return "horizontal"; }
+    if (code == 99) { return "snap"; }
+    if (code == 100) { return "hide_indicator"; }
     return null;
 }
 
@@ -125,7 +128,7 @@ bool _ui_driver_prop_applies(int kind, int code, *int64 unset) {
     *unset = 0;
     if (code == 18) { *unset = -1; return kind == 9; }
     if (code == 19) { *unset = -1; return kind == 10; }
-    if (code == 22) { return kind == 6; }
+    if (code == 22 || code >= 98) { return kind == 6; }
     if (code == 23) { *unset = -1; return kind == 14; }
     if (code >= 32 && code <= 34) { *unset = kUnset; return kind == 15; }
     if (code == 8 || code == 9 || code == 13 || code == 50) { *unset = -1; }

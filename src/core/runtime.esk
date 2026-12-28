@@ -2,7 +2,8 @@
 // Part of <ui> (src/ui.esk imports every part; they are not imported alone).
 
 // Event kinds: 1 press, 2 change (text), 3 focus (value 1 focused, 0 blurred), 4 toggle
-// (value 1 on, 0 off), 5 scroll (value the offset, extra the viewport height), 6 alert
+// (value 1 on, 0 off), 5 scroll (value the offset, extra the
+// viewport's length, width the content's, along its axis), 6 alert
 // answered (the id is the request, value the button's index, -1 dismissed), 7 refresh
 // (the user pulled a scroll's RefreshControl), 8 native module event (name the channel, text
 // the payload; no node), 9 native view event (name and text from the view), 10 route (the
@@ -132,6 +133,12 @@ struct Ui {
     bool has_next_submit;
     fn(bool)->void next_image;
     bool has_next_image;
+    // ScrollWith's options and ui_on_scroll's handler for the next scroll, and the moves
+    // ui_scroll_to asked for.
+    ScrollOptions next_scroll;
+    fn(ScrollPosition)->void next_on_scroll;
+    bool has_next_on_scroll;
+    List<_ScrollMove> scroll_moves;
     // Destructors for the next element (ui_own).
     List<fn()->void> next_owned;
     // The RefreshControl for the next Scroll or FlatList.
@@ -389,7 +396,7 @@ bool ui_frame() {
         }
     }
     ui.dirty_memos.size = 0;
-    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && !_ui_nav_needs()) {
+    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && ui.scroll_moves.size == 0 && !_ui_nav_needs()) {
         _ui_free_frame_texts();
         return false;
     }
@@ -441,6 +448,7 @@ bool ui_frame() {
     ui.pass_unmounted.size = 0;
     ui.phase = 0;
     _ui_nav_render();
+    _ui_scroll_frame();
     // Commands asked for since the last frame go after the tree's mutations.
     if (ui.commands.len > 0) {
         ui.commit.room(ui.commands.len);
@@ -531,9 +539,10 @@ bool ui_event_layout(int id, int generation, int x, int y, int width, int height
     return ui_post(Event{id, generation, 11, x, null, y, null, width, height, window_x, window_y});
 }
 
-// A scroll view moved: its offset and viewport height, in points.
-bool ui_event_scroll(int id, int generation, int offset, int viewport) {
-    return ui_post(Event{id, generation, 5, offset, null, viewport});
+// A scroll view moved: its offset, its viewport's length and its content's (0: not known),
+// in points along its axis.
+bool ui_event_scroll(int id, int generation, int offset, int viewport, int content = 0) {
+    return ui_post(Event{id: id, generation: generation, kind: 5, value: offset, extra: viewport, width: content});
 }
 
 // A handler that throws is reported and the app goes on; what it wrote before the throw
@@ -669,6 +678,9 @@ bool _ui_dispatch_now(*Event event) {
         return true;
     }
     if (event.kind == 5 && node.kind == 6) {
+        if (node.has_on_scroll) {
+            node.on_scroll(ScrollPosition{event.value < 0 ? 0 : event.value, event.extra, event.width > 0 ? event.width : event.extra});
+        }
         if (!node.virtual) { return true; }
         // A new window only after the view moved a row's height or was resized: the overscan
         // covers what is between.
@@ -693,7 +705,7 @@ bool _ui_dispatch_now(*Event event) {
 // and no commit in flight.
 bool ui_needs_frame() {
     if (ui == null || ui.in_flight) { return false; }
-    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || _ui_nav_needs() || _ui_memo_work();
+    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || ui.scroll_moves.size > 0 || _ui_nav_needs() || _ui_memo_work();
 }
 
 // Unmounts the tree, sends the last commit (the renderer must apply it at once) and frees
@@ -719,6 +731,9 @@ void ui_shutdown() {
     if (ui.has_next_pan) { ui_release_pan(ui.next_pan); }
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); }
+    if (ui.has_next_on_scroll) { ui_release_scroll(ui.next_on_scroll); }
+    for (i in 0..ui.scroll_moves.size) { free(ui.scroll_moves.data[i].test_id); }
+    ui.scroll_moves.free();
     ui.timers.free();
     _ui_nav_shutdown();
     _ui_pads_shutdown();

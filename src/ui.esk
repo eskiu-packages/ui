@@ -41,6 +41,7 @@ import "core/focus.esk";
 import "core/focus_ring.esk";
 import "elements/focus.esk";
 import "elements/layout.esk";
+import "elements/scroll.esk";
 import "elements/text.esk";
 import "elements/input.esk";
 import "elements/media.esk";

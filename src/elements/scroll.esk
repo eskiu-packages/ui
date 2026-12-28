@@ -1,0 +1,79 @@
+// Scrolls: a column or a row whose content moves, where it is, and moving it.
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// How a ScrollWith scrolls:
+// - horizontal: its children go left to right and it scrolls sideways.
+// - paging: it stops at whole pages, each as long as the scroll itself (a carousel of screens).
+// - snap: it stops at multiples of this many points (an item's length and its gap); 0: anywhere.
+// - hide_indicator: no scroll bar.
+struct ScrollOptions { bool horizontal; bool paging; int snap; bool hide_indicator; }
+
+// Where a scroll is, in points along its axis: how far its content has moved from its start
+// (the right edge of a horizontal scroll in a right to left language), the length it shows
+// and its content's length.
+struct ScrollPosition { int offset; int viewport; int content; }
+
+// A column whose content scrolls when it is taller than the space it gets.
+void Scroll(Style style, escaping fn()->void block UI_LOC) { UI_HERE ui_element(6, style, null, block, void() {}, void() {}); }
+
+// Scroll with options: sideways, by pages, stopping at each item, or with no scroll bar.
+void ScrollWith(Style style, ScrollOptions options, escaping fn()->void block UI_LOC) {
+    UI_HERE
+    ui.next_scroll = options;
+    ui_element(6, style, null, block, void() {}, void() {});
+}
+
+// For the scroll or list right after it: `handler` gets where it is each time it moves, and
+// when its size or its content's changes. It runs many times a second: compare before
+// writing a signal.
+void ui_on_scroll(escaping fn(ScrollPosition)->void handler) {
+    if (ui.has_next_on_scroll) { ui_release_scroll(ui.next_on_scroll); }
+    ui.next_on_scroll = handler;
+    ui.has_next_on_scroll = true;
+}
+
+// Moves the scroll or list with `test_id` to `offset` points from its start (past the end: to
+// the end), once the next frame has rendered. Nothing when there is none.
+void ui_scroll_to(string test_id, int offset, bool animated = true) {
+    if (test_id == null) { return; }
+    ui.scroll_moves.push(_ScrollMove{ui_copy(test_id), offset < 0 ? 0 : offset, animated});
+}
+
+// ui_scroll_to for the end of the scroll: a chat's last message.
+void ui_scroll_to_end(string test_id, bool animated = true) { ui_scroll_to(test_id, 1000000000, animated); }
+
+// The scroll with `test_id` at or under `node`, the screens that do not show left out, or
+// null (internal).
+*Node _ui_scroll_named(*Node node, string test_id) {
+    if (node.kind == 14 && node.props[23] == 0) { return null; }
+    if (node.kind == 6 && node.test_id != null && strcmp(node.test_id, test_id) == 0) { return node; }
+    for (i in 0..node.children.size) {
+        *Node found = _ui_scroll_named(node.children.data[i], test_id);
+        if (found != null) { return found; }
+    }
+    return null;
+}
+
+// Sends the moves asked for since the last frame (command 15), after its renders (internal).
+void _ui_scroll_frame() {
+    for (i in 0..ui.scroll_moves.size) {
+        _ScrollMove move = ui.scroll_moves.data[i];
+        *Node node = _ui_scroll_named(ui.root, move.test_id);
+        if (node != null) {
+            String id;
+            String to;
+            String_appendf(&id, "%d", node.id);
+            String_appendf(&to, "%d", move.offset);
+            List<string> strings;
+            strings.push(id.data);
+            strings.push(to.data);
+            strings.push(move.animated ? "1" : "0");
+            ui_command(0, 15, &strings);
+            strings.free();
+            String_free(&id);
+            String_free(&to);
+        }
+        free(move.test_id);
+    }
+    ui.scroll_moves.size = 0;
+}

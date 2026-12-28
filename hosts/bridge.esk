@@ -138,9 +138,9 @@ void ui_dispatch_layout(int id, int generation, int x, int y, int width, int hei
     if (ui_needs_frame()) { ui_host_schedule(); }
 }
 
-void ui_dispatch_scroll(int id, int generation, int offset, int viewport) {
+void ui_dispatch_scroll(int id, int generation, int offset, int viewport, int content) {
     if (!app_active) { return; }
-    ui_event_scroll(id, generation, offset, viewport);
+    ui_event_scroll(id, generation, offset, viewport, content);
     if (ui_needs_frame()) { ui_host_schedule(); }
 }
 

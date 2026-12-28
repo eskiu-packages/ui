@@ -10,7 +10,7 @@
     X(void, ui_dispatch_image, (int id, int generation, int loaded)) \
     X(void, ui_dispatch_focus, (int id, int generation, int focused)) \
     X(void, ui_dispatch_toggle, (int id, int generation, int on)) \
-    X(void, ui_dispatch_scroll, (int id, int generation, int offset, int viewport)) \
+    X(void, ui_dispatch_scroll, (int id, int generation, int offset, int viewport, int content)) \
     X(void, ui_dispatch_alert, (int request, int choice)) \
     X(void, ui_dispatch_refresh, (int id, int generation)) \
     X(void, ui_report_link, (const char *url)) \
