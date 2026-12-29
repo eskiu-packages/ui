@@ -300,6 +300,8 @@ static void applyTheme(Node *node) {
 // The gesture under way: the pressable a click goes to, the node a drag goes to, and where it began.
 static struct {
     Node *press = nullptr, *pan = nullptr, *longPress = nullptr;
+    // The node the pointer went down on, for a double tap.
+    int tapId = 0;
     int pressId = 0, panId = 0;
     POINT start = {};
     bool panning = false, captured = false;
@@ -330,6 +332,7 @@ static void gestureDown(HWND hwnd, Node *node, POINT screen) {
     gesture.pressId = gesture.press ? gesture.press->id : 0;
     gesture.panId = gesture.pan ? gesture.pan->id : 0;
     gesture.start = screen;
+    gesture.tapId = node->id;
     gesture.panning = false;
     gesture.lastX = screen.x;
     gesture.lastY = screen.y;
@@ -368,6 +371,7 @@ static void gestureMove(POINT screen) {
                         (int)std::lround(gesture.vx), (int)std::lround(gesture.vy));
 }
 
+static void tapEnded(Node *node, POINT screen);
 static void gestureUp(POINT screen, bool cancelled) {
     if (!gesture.captured) return;
     gesture.captured = false;
@@ -384,8 +388,17 @@ static void gestureUp(POINT screen, bool cancelled) {
         setPressed(press, false);
         if (inside && !cancelled) ui_dispatch(press->id, press->generation);
     }
+    auto tapped = nodes.find(gesture.tapId);
+    bool still = std::hypot(screen.x - gesture.start.x, screen.y - gesture.start.y) <= 6 * scale;
     gesture.press = gesture.pan = gesture.longPress = nullptr;
     gesture.panning = false;
+    if (!cancelled && still && tapped != nodes.end()) tapEnded(tapped->second, screen);
+}
+// Ends the gesture under way without its press: a pinch took over.
+static void gestureDrop() {
+    POINT at;
+    GetCursorPos(&at);
+    gestureUp(at, true);
 }
 
 // Hover: the listening nodes under the pointer, entered and left as it moves.

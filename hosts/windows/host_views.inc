@@ -26,7 +26,7 @@ static bool takesPointer(Node *node) {
     int k = node->kind;
     if (k == 4 || k == 5 || k == 6 || k == 8 || k == 9 || k == 12 || k == 13 || k == 15) return true;
     if (node->hoverListening) return true;
-    return findUp(node, [](Node *n) { return n->panListening || n->longListening; }) != nullptr;
+    return findUp(node, [](Node *n) { return n->panListening || n->longListening || n->pinchListening || n->twiceListening; }) != nullptr;
 }
 
 static LRESULT CALLBACK viewProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -79,7 +79,8 @@ static LRESULT CALLBACK viewProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 return 0;
             }
             GetCursorPos(&at);
-            if (owner) gestureDown(hwnd, owner, at);
+            // The mouse that Windows makes out of a finger is not a press during a pinch.
+            if (owner && !(pinching.id && pinching.touch)) gestureDown(hwnd, owner, at);
             return 0;
         }
         case WM_MOUSEMOVE: {
@@ -94,6 +95,8 @@ static LRESULT CALLBACK viewProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             gestureUp(at, false);
             return 0;
         }
+        case WM_MOUSEWHEEL: if (pinchWheel(hwnd, wParam, lParam)) return 0; break;
+        case WM_GESTURE: if (pinchGesture(hwnd, lParam)) return 0; break;
         case WM_CAPTURECHANGED:
             if (gesture.captured && (HWND)lParam != hwnd) { POINT at; GetCursorPos(&at); gestureUp(at, true); }
             return 0;
@@ -137,6 +140,7 @@ static LRESULT CALLBACK scrollProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         // parent's (DefWindowProc).
         case WM_MOUSEHWHEEL:
         case WM_MOUSEWHEEL: {
+            if (msg == WM_MOUSEWHEEL && pinchWheel(hwnd, wParam, lParam)) return 0;
             if (!node) break;
             int turned = GET_WHEEL_DELTA_WPARAM(wParam);
             bool across = msg == WM_MOUSEHWHEEL || (GET_KEYSTATE_WPARAM(wParam) & MK_SHIFT);
@@ -344,9 +348,21 @@ static LRESULT CALLBACK nodeSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             return 0;
         }
     }
+    if (msg == WM_POINTERDOWN || msg == WM_POINTERUPDATE || msg == WM_POINTERUP || msg == WM_POINTERCAPTURECHANGED) pinchPointer(hwnd, msg, wParam, lParam);
     if (Node *node = nodeOf(hwnd); node && node->touch && msg != WM_NCDESTROY) {
         LRESULT done = 0;
         if (richMessage(hwnd, node, msg, wParam, lParam, &done)) return done;
+    }
+    // A text or an image lets the pointer through to what is under it, unless it listens to a
+    // gesture itself.
+    if (Node *node = nodeOf(hwnd); node && (node->kind == 3 || node->kind == 7) &&
+        (node->panListening || node->longListening || node->pinchListening || node->twiceListening)) {
+        switch (msg) {
+            case WM_NCHITTEST: return HTCLIENT;
+            case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_MOUSEMOVE: case WM_CAPTURECHANGED:
+            case WM_MOUSEWHEEL: case WM_GESTURE:
+                return viewProc(hwnd, msg, wParam, lParam);
+        }
     }
     LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
     if (Node *node = nodeOf(hwnd)) if (node->kind == 4 || node->kind == 9 || node->kind == 15) glassUsed(hwnd, msg);

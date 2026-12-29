@@ -73,7 +73,7 @@ static const UINT WM_UI_TICK = WM_APP + 1;
 static const UINT WM_UI_RUN = WM_APP + 2;
 static const UINT WM_UI_GLASS = WM_APP + 3;
 // Timer ids: the core's timers are kTimerBase + token.
-static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5, kCaretTimer = 6, kPadTimer = 7;
+static const UINT_PTR kFramesTimer = 1, kAnimTimer = 2, kHoverTimer = 3, kLongPressTimer = 4, kReloadTimer = 5, kCaretTimer = 6, kPadTimer = 7, kPinchTimer = 8;
 // On a scroll's own window: it stands still (kStopTimer, desktop_scroll.inc).
 static const UINT_PTR kStopTimer = 1;
 static const UINT_PTR kTimerBase = 0x10000;
@@ -135,6 +135,7 @@ struct Node {
     // Its laid out frame in points, relative to its parent's box.
     double x = 0, y = 0, w = 0, h = 0;
     bool listening = false, layoutListening = false, hoverListening = false, panListening = false, longListening = false;
+    bool pinchListening = false, twiceListening = false;
     int fontSize = 0, fontWeight = 0, textColor = 0;
     std::wstring fontFile;
     int background = 0, gradientTo = 0, gradientAngle = 180, borderWidth = 0, borderColor = 0, radius = 0;
@@ -620,6 +621,7 @@ static void buffered(HWND hwnd, HDC hdc, F paint) {
 
 #include "../desktop_scroll.inc"
 #include "host_input.inc"
+#include "host_gestures.inc"
 #include "host_field.inc"
 #include "host_access.inc"
 #include "host_views.inc"

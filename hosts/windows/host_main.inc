@@ -251,6 +251,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             else if (wParam == kCaretTimer) caretBlink();
             else if (wParam == kPadTimer) pollPads(false);
             else if (wParam == kHoverTimer) updateHover();
+            else if (wParam == kPinchTimer) pinchEnd(false);
             else if (wParam == kLongPressTimer) {
                 KillTimer(hwnd, kLongPressTimer);
                 Node *node = gesture.longPress;
