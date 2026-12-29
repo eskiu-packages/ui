@@ -94,7 +94,15 @@ void ui_dispatch_fetch_progress(int request, int receiving, double done, double 
     ui_event_fetch_progress(request, receiving != 0, (int64)done, (int64)total);
     if (ui_needs_frame()) { ui_host_schedule(); }
 }
-// How many bytes a fetch sends, and those bytes: the host frees them.
+// Something happened on a WebSocket: `what` 0 it opened (`data` its subprotocol), 1 a text, 2
+// bytes, 3 it closed (`code`, and `data` the reason or the error). `data` has `length` bytes and
+// a zero after them.
+void ui_dispatch_socket(int request, int what, int code, string data, int length) {
+    if (!app_active) { return; }
+    ui_event_socket(request, what, code, data == null ? "" : data, data == null ? 0 : (int64)length);
+    if (ui_needs_frame()) { ui_host_schedule(); }
+}
+// How many bytes a fetch, or a message of a WebSocket, sends, and those bytes: the host frees them.
 int ui_request_body_size(int request) { return app_active ? (int)ui_fetch_body_size(request) : 0; }
 *uint8 ui_request_body(int request) { return app_active ? ui_fetch_body_take(request) : null; }
 

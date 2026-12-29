@@ -192,10 +192,11 @@ void _ui_form_body(*_PendingFetch pending, *List<FormPart> form, String* headers
     String_appendf(headers, "Content-Type: multipart/form-data; boundary=%s", boundary.data);
 }
 
-// The host's side: how many bytes request `id` sends.
+// The host's side: how many bytes request `id`, or message `id` of a WebSocket, sends.
 int64 ui_fetch_body_size(int id) {
     for (i in 0..ui.fetches.size) { if (ui.fetches.data[i].id == id) { return ui.fetches.data[i].length; } }
-    return 0;
+    int at = _ui_socket_send_at(id);
+    return at < 0 ? 0 : ui.socket_sends.data[at].length;
 }
 
 // The host's side: the bytes request `id` sends, given once: the host frees them.
@@ -208,7 +209,11 @@ int64 ui_fetch_body_size(int id) {
         pending.length = 0;
         return body;
     }
-    return null;
+    int at = _ui_socket_send_at(id);
+    if (at < 0) { return null; }
+    *uint8 message = ui.socket_sends.data[at].data;
+    ui.socket_sends.remove(at);
+    return message;
 }
 
 // The host's side: the request `id` finished (event 16; status 0: `body` is the error). `body`

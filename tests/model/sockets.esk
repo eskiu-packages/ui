@@ -1,0 +1,88 @@
+// ui_socket and use_socket: the commands the host gets, the messages both ways, what waits for
+// the connection, and connecting again. Part of tests/model/main.esk.
+
+int socket_events;
+int socket_last;
+int socket_code;
+string socket_text;
+int socket_own;
+*Socket socket_used;
+*Signal<string> socket_url;
+int socket_timer;
+int socket_wait;
+
+void socket_told(SocketMessage m) {
+    socket_events++;
+    socket_last = (int)m.kind;
+    socket_code = m.code;
+    free(socket_text);
+    socket_text = ui_copy(m.text);
+}
+
+void sockets() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    ui_mount() { Row(Style{}, void() {}); }
+    ui_frame();
+    int socket = ui_socket(SocketRequest{url: "wss://example.com/live", protocols: "a, b"}, void(SocketMessage m) { socket_told(m); });
+    check(ui_socket_send(socket, "early"), "a message before the connection opens");
+    ui_frame();
+    check(mutation_count == 1 && mutation_kinds[0] == 18 && mutation_ids[0] == socket && strcmp(mutation_texts[0], "open") == 0,
+          "only the connection goes to the host at first");
+    ui_event_socket(socket, 0, 0, "b", 1);
+    check(socket_last == (int)SocketOpened && strcmp(socket_text, "b") == 0, "it opened, with its subprotocol");
+    ui_frame();
+    check(mutation_count == 1 && strcmp(mutation_texts[0], "send") == 0 && ui.socket_sends.size == 1, "then what waited");
+    int id = ui.socket_sends.data[0].id;
+    check(ui_fetch_body_size(id) == 5, "its bytes");
+    *uint8 taken = ui_fetch_body_take(id);
+    check(memcmp(taken, "early", 6) == 0 && ui.socket_sends.size == 0, "the host takes them once");
+    free(taken);
+    ui_event_socket(socket, 2, 0, "\x01\x00\x02", 3);
+    check(socket_last == (int)SocketData, "a binary message");
+    ui_socket_send_bytes(socket, (*uint8)"\x00", 1);
+    ui_event_socket(socket, 3, 1001, "going", 5);
+    check(socket_last == (int)SocketClosed && socket_code == 1001 && ui.socket_sends.size == 0, "closed by the server");
+    check(!ui_socket_send(socket, "late") && !ui_socket_close(socket), "nothing goes on a closed one");
+    // One that its own handler closes.
+    socket_own = ui_socket(SocketRequest{url: "ws://localhost/"}, void(SocketMessage m) { socket_events += 100; ui_socket_close(socket_own); });
+    int before = socket_events;
+    ui_event_socket(socket_own, 0, 0, "", 0);
+    ui_event_socket(socket_own, 1, 0, "x", 1);
+    check(socket_events == before + 100, "closed by its handler, it says nothing else");
+    ui_socket(SocketRequest{url: "ws://localhost/open"}, void(SocketMessage m) {});
+    ui_shutdown();
+
+    ui_init(&runtime, record);
+    ui_set_timer_host(void(int token, int ms, bool repeat) { socket_timer = token; socket_wait = ms; }, void(int token) {});
+    socket_url = signal_new<string>("ws://localhost/one");
+    ui_mount() {
+        socket_used = use_socket(SocketRequest{url: socket_url.get()}, void(SocketMessage m) { socket_told(m); });
+        Text(socket_used.open ? "open" : "closed");
+    }
+    ui_frame();
+    int first = socket_used.id;
+    check(first != 0 && !Socket_send(socket_used, "x"), "use_socket opens one");
+    ui_event_socket(first, 3, 1006, "no network", 10);
+    ui_frame();
+    check(strcmp(socket_used.error, "no network") == 0 && socket_wait == 1000, "lost: again in a second");
+    ui_event_timer(socket_timer);
+    ui_frame();
+    check(socket_used.id != 0 && socket_used.id != first, "it connects again");
+    ui_event_socket(socket_used.id, 3, 1006, "", 0);
+    ui_frame();
+    check(socket_wait == 2000 && socket_used.attempts == 2, "then in two");
+    ui_event_timer(socket_timer);
+    ui_frame();
+    ui_event_socket(socket_used.id, 0, 0, "", 0);
+    ui_frame();
+    check(socket_used.open && socket_used.error == null && socket_used.attempts == 0 && Socket_send(socket_used, "x"), "open");
+    first = socket_used.id;
+    socket_url.set("ws://localhost/two");
+    ui_frame();
+    check(socket_used.id != first && !socket_used.open && _ui_socket_at(first) < 0, "another address closes it");
+    ui_shutdown();
+    socket_url.free();
+    free(socket_text);
+    printf("PASS sockets\n");
+}

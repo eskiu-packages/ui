@@ -30,7 +30,9 @@
 //              node, its margin; 15 move a scroll: the node, the offset from its start, 1
 //              animated; 16 about the fetch the id is: "cancel", or "progress" to be told it;
 //              17 focus a text input and select its text: the node, and from and to which
-//              byte of it),
+//              byte of it; 18 the WebSocket the id is: "open", URL, protocols, headers; or
+//              "send", "1" for bytes and "0" for a text, the id its bytes are taken by
+//              (ui_request_body); or "close"; answered by events 32),
 //              u8 count, then
 //              that many strings, each a length u32, the bytes and a NUL
 // Int props: 1 gap, 2 padding, 3 focused (1 focus, 0 blur), 4 width, 5 height, 6 grow,

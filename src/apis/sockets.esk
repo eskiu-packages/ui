@@ -1,0 +1,243 @@
+// WebSockets through the platform, as ui_fetch: NSURLSession on iOS and macOS, the browser's on
+// the web, WinHTTP on Windows, and the host's own client over the system's TLS on Android and
+// libcurl on Linux.
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// Where to connect: `url` (ws:// or wss://); `protocols`, the subprotocols the app speaks,
+// separated by commas; `headers`, one "Name: value" per line (a page cannot send any: on the
+// web they are left out, so what a server needs to know goes in the URL or the first message).
+struct SocketRequest { string url; string protocols; string headers; }
+
+// What a SocketMessage is.
+enum SocketEvent { SocketOpened, SocketText, SocketData, SocketClosed }
+
+// What came, borrowed for the handler's call. SocketOpened: `text` is the subprotocol the
+// server chose, or "". SocketText: the message in `text`. SocketData: its `length` bytes in
+// `data`. SocketClosed, the last one: `code` says why (1000 a normal end, 1006 a connection
+// lost or never made) and `text` the reason, or the error.
+struct SocketMessage { SocketEvent kind; string text; *uint8 data; int64 length; int code; }
+
+// A connection and its handler; what was sent before it opened waits in ui.socket_sends
+// (internal).
+struct _OpenSocket { int id; fn(SocketMessage)->void on_message; bool open; }
+
+// A message until the host takes its bytes. `told`: the host knows of it (internal).
+struct _SocketSend { int id; int socket; bool binary; bool told; *uint8 data; int64 length; }
+
+// Frees a handler of a socket (internal).
+void _ui_release_socket(escaping fn(SocketMessage)->void callback) { free_closure(callback); }
+
+// Open a connection; on_message gets what happens on it, as events on the UI thread. Returns
+// the socket, for ui_socket_send and ui_socket_close.
+int ui_socket(SocketRequest request, escaping fn(SocketMessage)->void on_message) {
+    int id = ++ui.next_request;
+    ui.sockets.push(_OpenSocket{id: id, on_message: on_message});
+    List<string> strings;
+    strings.push("open");
+    strings.push(request.url == null ? "" : request.url);
+    strings.push(request.protocols == null ? "" : request.protocols);
+    strings.push(request.headers == null ? "" : request.headers);
+    ui_command(id, 18, &strings);
+    strings.free();
+    return id;
+}
+
+// The place of `socket` among the open ones, or -1 (internal).
+int _ui_socket_at(int socket) {
+    for (i in 0..ui.sockets.size) { if (ui.sockets.data[i].id == socket) { return i; } }
+    return -1;
+}
+
+// Tells the host of a message to send (internal).
+void _ui_socket_tell(*_SocketSend send) {
+    send.told = true;
+    String id;
+    defer String_free(&id);
+    String_appendf(&id, "%d", send.id);
+    List<string> strings;
+    strings.push("send");
+    strings.push(send.binary ? "1" : "0");
+    strings.push(id.data);
+    ui_command(send.socket, 18, &strings);
+    strings.free();
+}
+
+// Queues `length` bytes for `socket`; false when it is closed (internal).
+bool _ui_socket_queue(int socket, *uint8 data, int64 length, bool binary) {
+    int at = _ui_socket_at(socket);
+    if (at < 0) { return false; }
+    _SocketSend send = _SocketSend{id: ++ui.next_request, socket: socket, binary: binary, length: length};
+    send.data = alloc<uint8>(length + 1);
+    memcpy(send.data, data, (size_t)length);
+    if (ui.sockets.data[at].open) { _ui_socket_tell(&send); }
+    ui.socket_sends.push(send);
+    return true;
+}
+
+// Send `text` on `socket`; before it opens the message waits for it. False when it is closed.
+bool ui_socket_send(int socket, string text) { return _ui_socket_queue(socket, (*uint8)text, (int64)strlen(text), false); }
+
+// Send `length` bytes of `data`, copied, as a binary message.
+bool ui_socket_send_bytes(int socket, *uint8 data, int64 length) { return _ui_socket_queue(socket, data, length, true); }
+
+// Forgets what waits to be sent on `socket`: all of it, or only what the host does not know of
+// (internal).
+void _ui_socket_drop_sends(int socket, bool all) {
+    for (int i = ui.socket_sends.size - 1; i >= 0; i--) {
+        _SocketSend send = ui.socket_sends.data[i];
+        if (send.socket != socket || (send.told && !all)) { continue; }
+        free(send.data);
+        ui.socket_sends.remove(i);
+    }
+}
+
+// Close `socket`, telling the server it is a normal end, after what was sent. Its handler does
+// not run again. True when it was open or opening.
+bool ui_socket_close(int socket) {
+    int at = _ui_socket_at(socket);
+    if (at < 0) { return false; }
+    fn(SocketMessage)->void handler = ui.sockets.data[at].on_message;
+    ui.sockets.remove(at);
+    _ui_socket_drop_sends(socket, false);
+    // Later: a handler may close its own socket.
+    ui_retire(void() { _ui_release_socket(handler); });
+    ui_command_strings(socket, 18, "close", null);
+    return true;
+}
+
+// The bytes of message `id`, among those the host may take, or -1 (internal).
+int _ui_socket_send_at(int id) {
+    for (i in 0..ui.socket_sends.size) { if (ui.socket_sends.data[i].id == id) { return i; } }
+    return -1;
+}
+
+// The host's side: something happened on socket `id` (event 32). `what` is 0 it opened (`data`
+// the subprotocol), 1 a text, 2 bytes, 3 it closed (`code`, and `data` the reason or the
+// error); `data` has `length` bytes and a zero after them, only read during the call.
+bool ui_event_socket(int id, int what, int code, string data, int64 length) {
+    return ui_post(Event{id: id, kind: 32, value: what, extra: code, text: data, size: length});
+}
+
+// Hands a socket's event (32) to its handler; false when no socket has that id (internal).
+bool _ui_dispatch_socket_event(*Event event) {
+    int at = _ui_socket_at(event.id);
+    if (at < 0) { return false; }
+    string text = event.text == null ? "" : event.text;
+    fn(SocketMessage)->void handler = ui.sockets.data[at].on_message;
+    if (event.value == 3) {
+        ui.sockets.remove(at);
+        _ui_socket_drop_sends(event.id, true);
+        ui_retire(void() { _ui_release_socket(handler); });
+        handler(SocketMessage{kind: SocketClosed, text: text, code: event.extra});
+        return true;
+    }
+    if (event.value == 0) {
+        ui.sockets.data[at].open = true;
+        for (i in 0..ui.socket_sends.size) {
+            if (ui.socket_sends.data[i].socket == event.id && !ui.socket_sends.data[i].told) { _ui_socket_tell(&ui.socket_sends.data[i]); }
+        }
+        handler(SocketMessage{kind: SocketOpened, text: text});
+    }
+    else if (event.value == 1) { handler(SocketMessage{kind: SocketText, text: text, data: (*uint8)text, length: event.size}); }
+    else { handler(SocketMessage{kind: SocketData, text: "", data: (*uint8)text, length: event.size}); }
+    return true;
+}
+
+// Frees every socket (internal).
+void _ui_sockets_shutdown() {
+    for (i in 0..ui.sockets.size) { _ui_release_socket(ui.sockets.data[i].on_message); }
+    for (i in 0..ui.socket_sends.size) { free(ui.socket_sends.data[i].data); }
+    ui.sockets.free();
+    ui.socket_sends.free();
+}
+
+// A block's connection (use_socket). `open` while messages can go; `error` why the last
+// connection ended or could not be made, null once one opens; `attempts` how many failed in a
+// row.
+struct Socket {
+    bool open; string error; int attempts;
+    int id; int wait; uint64 key; bool asked; SocketRequest request;
+    fn(SocketMessage)->void on_message; *Signal<int> version;
+}
+
+// Send `text`; false while it is not open.
+bool Socket_send(*Socket self, string text) { return self.open && ui_socket_send(self.id, text); }
+
+// Send `length` bytes of `data`; false while it is not open.
+bool Socket_send_bytes(*Socket self, *uint8 data, int64 length) { return self.open && ui_socket_send_bytes(self.id, data, length); }
+
+// Opens the kept request (internal).
+void _ui_socket_open(*Socket self) {
+    self.wait = 0;
+    self.id = ui_socket(self.request, void(SocketMessage m) {
+        if (m.kind == SocketOpened) {
+            self.open = true;
+            self.attempts = 0;
+            free(self.error);
+            self.error = null;
+        }
+        if (m.kind == SocketClosed) {
+            self.open = false;
+            self.id = 0;
+            free(self.error);
+            self.error = ui_copy(m.text[0] == 0 ? "the connection closed" : m.text);
+            // 1, 2, 4... seconds, up to 30.
+            self.wait = self.attempts >= 5 ? 30000 : 1000 << self.attempts;
+            self.attempts++;
+        }
+        self.on_message(m);
+        if (m.kind == SocketOpened || m.kind == SocketClosed) { self.version.set(self.version.value + 1); }
+    });
+}
+
+// Closes the connection and forgets the request (internal).
+void _ui_socket_forget(*Socket self) {
+    if (self.id != 0) { ui_socket_close(self.id); }
+    self.id = 0; self.open = false; self.wait = 0; self.attempts = 0;
+    free(self.error); free(self.request.url); free(self.request.protocols); free(self.request.headers);
+    self.error = null;
+    self.request = SocketRequest{};
+}
+
+// A connection kept while the block is mounted. on_message gets what happens on it; the block
+// renders again when it opens or closes. A connection that ends, whatever the reason, is made
+// again after 1 second, then 2, 4 and up to 30. Another url, protocols or headers close it and
+// open the new one; a null url has none.
+*Socket use_socket(SocketRequest request, escaping fn(SocketMessage)->void on_message) {
+    static int tag;
+    *Slot slot = ui_slot(19, &tag);
+    *Socket self = (*Socket)slot.data;
+    if (self == null) {
+        self = alloc<Socket>(1);
+        self.version = signal_new<int>(0);
+        slot.data = self;
+        slot.dispose = void() {
+            _ui_socket_forget(self);
+            _ui_release_socket(self.on_message);
+            self.version.free();
+            free(self);
+        };
+    }
+    else { _ui_release_socket(self.on_message); }
+    self.on_message = on_message;
+    self.version.get();
+    uint64 key = _ui_fetched_hash(14695981039346656037, request.url);
+    key = _ui_fetched_hash(key, request.protocols);
+    key = _ui_fetched_hash(key, request.headers);
+    if (!self.asked || self.key != key) {
+        _ui_socket_forget(self);
+        self.asked = true;
+        self.key = key;
+        if (request.url != null) {
+            self.request = SocketRequest{url: ui_copy(request.url)};
+            if (request.protocols != null) { self.request.protocols = ui_copy(request.protocols); }
+            if (request.headers != null) { self.request.headers = ui_copy(request.headers); }
+            _ui_socket_open(self);
+        }
+    }
+    use_timeout(self.wait, void() {
+        _ui_socket_open(self);
+        self.version.set(self.version.value + 1);
+    });
+    return self;
+}

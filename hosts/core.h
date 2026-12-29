@@ -41,6 +41,7 @@
     X(void, ui_report_data_dir, (const char *path)) \
     X(void, ui_dispatch_fetch, (int request, int status, const char *body, int length, const char *headers)) \
     X(void, ui_dispatch_fetch_progress, (int request, int receiving, double done, double total)) \
+    X(void, ui_dispatch_socket, (int request, int what, int code, const char *data, int length)) \
     X(int, ui_request_body_size, (int request)) \
     X(unsigned char *, ui_request_body, (int request)) \
     X(void, ui_dispatch_view, (int id, int generation, const char *name, const char *payload)) \

@@ -22,7 +22,9 @@
 // receiving; size and total in bytes), 29 a text input's selection moved (value its start and
 // extra its end, in bytes of the text; 28 is the web host's), 30 a pinch (value the phase, extra
 // the scale in thousandths, width the rotation in hundredths of a degree, height and extra2 its
-// point), 31 a double tap (value its x, extra its y). A fetch's body has `size` bytes. An event 4 or 14
+// point), 31 a double tap (value its x, extra its y), 32 a
+// WebSocket (value 0 it opened, 1 a text, 2 bytes, 3 it closed: extra its code; text with `size`
+// bytes). A fetch's body has `size` bytes. An event 4 or 14
 // with extra 1 comes from the navigation: the renderer does not show its value yet. A
 // layout's window position is in extra2 and extra3. A user's event (a press, an edit, a
 // toggle, a value, a refresh, a gesture, a submit) on a disabled node or one inside a
@@ -177,6 +179,9 @@ struct Ui {
     List<_PendingText> text_requests;
     // The requests on the network (ui_fetch).
     List<_PendingFetch> fetches;
+    // The WebSockets, and the messages the host has not taken yet (ui_socket).
+    List<_OpenSocket> sockets;
+    List<_SocketSend> socket_sends;
     // The downloads of ui_cached_file, each with the handlers waiting for it.
     List<_PendingCache> caching;
     int next_request;
@@ -680,6 +685,7 @@ bool _ui_dispatch_now(*Event event) {
     if (event.kind == 15) { return _ui_dispatch_answer_event(event); }
     if (event.kind == 16) { return _ui_dispatch_fetch_event(event); }
     if (event.kind == 27) { return _ui_dispatch_fetch_progress(event); }
+    if (event.kind == 32) { return _ui_dispatch_socket_event(event); }
     if (event.kind == 6) {
         for (i in 0..ui.alerts.size) {
             Pending pending = ui.alerts.data[i];
@@ -826,6 +832,7 @@ void ui_shutdown() {
     for (i in 0..ui.text_requests.size) { ui_release_string(ui.text_requests.data[i].on_text); }
     ui.text_requests.free();
     for (i in 0..ui.fetches.size) { _ui_free_fetch(ui.fetches.data[i]); }
+    _ui_sockets_shutdown();
     ui.fetches.free(); ui.modals.free(); ui.next_owned.free();
     // Downloads the app stopped before: their handlers get null.
     for (i in 0..ui.caching.size) { _ui_answer_cache(&ui.caching.data[i], null); }
