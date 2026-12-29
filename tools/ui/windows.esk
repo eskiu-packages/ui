@@ -301,6 +301,8 @@ string windows_executable(Project* p, string out, bool dev, string cxx, string a
     // The dev host exports its functions, which the app's DLL imports through host.dll.a.
     if (dev) {
         link.add("-Wl,--export-all-symbols");
+        // Not the unwinder's: the DLL has its own, and two of one symbol do not link.
+        link.add("-Wl,--exclude-libs,libgcc_eh.a");
         String implib;
         String_appendf(&implib, "-Wl,--out-implib,%s", join(out, "host.dll.a"));
         link.add(implib.data);
