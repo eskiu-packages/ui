@@ -453,6 +453,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             slider.doubleValue = node.sliderValue;   // the control cuts it to the range it had
         } else if (kind == 41) setGestures(node, NSPanGestureRecognizer.class, before, @selector(pan:));
         else if (kind == 31) hoverListen(node.view, before);
+        else if (kind == 108 || kind == 109) fingersListen(node, kind, before);
         else if (kind == 49) setGestures(node, NSPressGestureRecognizer.class, before, @selector(longPress:));
         else if (kind == 30) { node.layoutListening = before != 0; node.reportedFrame = CGRectNull; }
         else if (kind == 42) YGNodeStyleSetMinWidth(node.yoga, before);

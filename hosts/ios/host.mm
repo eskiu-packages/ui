@@ -29,7 +29,9 @@ static std::string driverCarry(const std::string &directive);
 #include "../driver.h"
 #endif
 
+@class UiFingers;
 @interface UiHostNode : NSObject
+@property(nonatomic, strong) UiFingers *fingers;   // its pinch and double tap (apple_gestures.inc)
 @property(nonatomic, strong) UIView *view;
 @property(nonatomic) YGNodeRef yoga;
 @property(nonatomic) int generation;
@@ -655,6 +657,7 @@ static void revealFocused(void) {
 static UiEvents *events;
 
 #include "host_access.inc"
+#include "../apple_gestures.inc"
 #include "host_text.inc"
 #include "host_richtext.inc"
 #include "host_style.inc"

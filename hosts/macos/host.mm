@@ -33,7 +33,9 @@ static bool driverHostRequest(const std::string &request, std::string &answer);
 #include "../driver.h"
 #endif
 
+@class UiFingers;
 @interface UiHostNode : NSObject
+@property(nonatomic, strong) UiFingers *fingers;   // its pinch and double tap (apple_gestures.inc)
 @property(nonatomic, strong) NSView *view;
 @property(nonatomic) YGNodeRef yoga;
 @property(nonatomic) int generation;
@@ -668,6 +670,7 @@ static bool ringProp(UiHostNode *node, int code, int value);
 #include "host_props.inc"
 #include "../apple_scroll.inc"
 #include "../apple_fetch.inc"
+#include "../apple_gestures.inc"
 #include "host_views.inc"
 #include "host_access.inc"
 #include "host_text.inc"

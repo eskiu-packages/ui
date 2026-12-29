@@ -292,10 +292,11 @@ static void setMultiline(UiHostNode *node) {
     view.clipsToBounds = old.clipsToBounds;
     if (node.gradient) [to insertSublayer:node.gradient atIndex:0];
     if (node.blur) [view insertSubview:node.blur atIndex:0];
-    // The pan, hover and long press handlers the host added (not the views' own recognizers).
+    // The gesture handlers the host added (not the views' own recognizers).
     for (UIGestureRecognizer *g in old.gestureRecognizers.copy) {
         Class kind = g.class;
-        if (kind != UIPanGestureRecognizer.class && kind != UIHoverGestureRecognizer.class &&
+        bool fingers = g == node.fingers.zoom || g == node.fingers.turn || g == node.fingers.twice;
+        if (!fingers && kind != UIPanGestureRecognizer.class && kind != UIHoverGestureRecognizer.class &&
             kind != UILongPressGestureRecognizer.class) continue;
         [old removeGestureRecognizer:g];
         [view addGestureRecognizer:g];
