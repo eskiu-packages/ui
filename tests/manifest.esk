@@ -69,6 +69,10 @@ void locales(Project* p) {
         "#define UI_APP_TEXTS(index) if (index == 0) { return \"a#one\t{count} thing\\na#other\t{count} things\\nb.title\tHello\\n\"; }"
         " if (index == 1) { return \"a#one\t{count} Ding\\na#other\t{count} Dinge\\nb.title\tHallo \\\"du\\\"\\\\nzwei\\n\"; }\n") == 0, "the entry's texts");
     check(strstr(locales_plist(p), "<string>en</string><string>de</string>") != null, "Info.plist's languages");
+    // The launch screen's dictionary ends before the scenes: inside it, iOS closes the app at launch.
+    string plist = ios_plist(p, "", true);
+    check(strstr(plist, "<key>UILaunchScreen</key><dict></dict>\n<key>UIApplicationSceneManifest</key>") != null, "the scenes are the plist's own");
+    check(strstr(plist, "</array>\n<key>CFBundleDevelopmentRegion</key><string>en</string>") != null, "and so are the languages");
     check(strstr(android_manifest(p, "", true), "android:localeConfig=\"@xml/ui_locales\"") != null, "Android's");
 }
 
