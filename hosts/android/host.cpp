@@ -595,6 +595,14 @@ extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeFetchProgre
     env = current;
     ui_dispatch_fetch_progress(request, receiving, done, total);
 }
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeSocket(JNIEnv *current, jobject, jint request, jint what, jint code, jbyteArray data) {
+    env = current;
+    jsize length = env->GetArrayLength(data);
+    // The core reads a zero after the bytes.
+    std::vector<char> bytes((size_t)length + 1);
+    env->GetByteArrayRegion(data, 0, length, (jbyte *)bytes.data());
+    ui_dispatch_socket(request, what, code, bytes.data(), length);
+}
 extern "C" JNIEXPORT jbyteArray JNICALL Java_org_eskiu_ui_UiActivity_nativeRequestBody(JNIEnv *current, jobject, jint request) {
     int size = ui_request_body_size(request);
     unsigned char *bytes = ui_request_body(request);

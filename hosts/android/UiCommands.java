@@ -11,7 +11,8 @@ import android.view.View;
 final class UiCommands {
     private final UiActivity activity;
     private final UiFetch fetches;
-    UiCommands(UiActivity activity) { this.activity = activity; fetches = new UiFetch(activity); }
+    private final UiSockets sockets;
+    UiCommands(UiActivity activity) { this.activity = activity; fetches = new UiFetch(activity); sockets = new UiSockets(activity); }
 
     // The alert on screen and how to answer it (also used by the conformance run).
     AlertDialog shownAlert;
@@ -92,6 +93,8 @@ final class UiCommands {
             fetches.start(request, strings);
         } else if (command == 16 && strings.length >= 1) {
             fetches.about(request, strings[0]);
+        } else if (command == 18 && strings.length >= 1) {
+            sockets.command(request, strings);
         }
     }
 }
