@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Translations: `tr` and `tr_count` over `locales/LANGUAGE.json`, checked and compiled in by the
+  tool, with each language's plural forms. `ui_language`, `ui_use_language`, `ui_plural`.
 - `use_link_handler`: a link the app is sent, before `ui_link` and the `Navigator` see it.
 - `use_socket` and `ui_socket`: WebSockets on every host, with connecting again.
 - `ui_enter` and `ui_exit`: elements that come in and go out with a `Motion` (opacity, move, scale,

@@ -125,6 +125,44 @@ right to left. On iOS, Android, macOS, Linux and Windows the layout then mirrors
 from the right, `justify` and `align` start and end mirror, and so do grids; `left`, `right` and the sides' padding and
 margin stay where they are, as in CSS (docs/hosts.md has the details).
 
+## Translations
+
+The app's texts go in `locales/`, a JSON file for each language, named by its tag. Groups can
+be nested, and a text that counts has a form for each plural of its language:
+
+```json
+{
+  "home": { "title": "Tasks", "hello": "Hello, {name}" },
+  "tasks": { "zero": "Nothing to do", "one": "{count} task", "other": "{count} tasks" }
+}
+```
+
+```eskiu
+Text(tr("home.title"));
+Text(tr("home.hello", "name", user));
+Text(tr_count("tasks", left));
+```
+
+- The language is the one nearest to the user's: `es.json` serves `es-MX`. Without one, the
+  default language's file, which is `en.json` unless `ui.toml` says another
+  (`[app] language = "es"`). `ui_language()` is the one in use.
+- The plural forms are Unicode's: `one` and `other` in English, `one`, `few`, `many` and `other`
+  in Polish, only `other` in Japanese. `other` is always there; `zero` is for 0 in any language,
+  if given. `ui_plural(tag, n)` tells the form for texts that come from a server.
+- `{count}` is the plain number. Give your own to write it another way:
+  `tr_count("files", n, "count", "1,500")`.
+- The files are compiled in, so there is nothing to load. The build stops at a file that is not
+  right, and says which texts a translation lacks (they show in the default language) or has a
+  `{name}` of its own. `ui serve` follows their changes.
+- `ui_use_language("es")` shows the app in another language than the system's; keep the choice
+  with `ui_storage_set` and call it in `ui_app_start`. `ui_language_count()` and
+  `ui_language_at(i)` list them. The layout's direction stays the system's.
+- iOS, macOS and Android 13 are told the languages, and offer them for the app in the system's
+  settings.
+
+A text with values lives until the end of the frame, as `textf`'s: give it to an element, or
+copy it.
+
 ## The window
 
 `ui_wide()` is true when the window is at least `kUiWideWidth` (768) points wide: a tablet,

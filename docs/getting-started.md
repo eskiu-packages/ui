@@ -62,7 +62,7 @@ ui serve ios          # each change installs and launches the app on the simulat
 ui serve android      # the same on the device or emulator
 ```
 
-`ui serve` watches what a build reads: `src/`, `native/`, `assets/` and `ui.toml` of the
+`ui serve` watches what a build reads: `src/`, `native/`, `assets/`, `locales/` and `ui.toml` of the
 app and of every package it depends on, and `eskiu.toml` and `eskiu.lock`. After a change it
 builds again, with the app's code at `-O0` and the host, the native code and Yoga reused when
 they did not change. On the web and in the webview windows (`--webview`), the page reloads once
@@ -153,6 +153,7 @@ myapp/
   ui.toml             optional: the app's name, id, icon and version, frameworks, permissions, native dependencies
   native/             optional: code per platform (native/web, native/ios, native/android)
   src/main.esk        the app: ui_app_start and ui_app_stop
+  locales/            optional: the texts in each language, en.json, es.json (docs/platform.md)
   assets/             files the app loads by name (Image("logo.png"), Style.font "fonts/x.ttf" ...),
                       subfolders included, shipped on every platform (ui.toml [assets] narrows it)
   build/ui/           what `ui build` makes: web/, macos/, linux/, windows/, ios/, android/ (ignored by git)

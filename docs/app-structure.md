@@ -114,11 +114,12 @@ screens  ->  components  ->  theme, words
 
 ## Text and languages
 
-- Words the user sees live in `words.esk`, not inline in the views: a struct of strings with
-  one constructor per language, picked from `ui_locale()` in `ui_app_start`.
-- Set the kit's words in the same place: `kit_use_text(kit_text_for(ui_locale()))`. It also
+- Words the user sees live in `locales/`, a JSON file per language, and the views read them with
+  `tr` and `tr_count` (docs/platform.md#translations). An app in one language can keep them in
+  the views until it needs a second.
+- Set the kit's words in `ui_app_start`: `kit_use_text(kit_text_for(ui_language()))`. It also
   gives screen readers the words the platform does not translate.
-- Build sentences with `textf` from the words' patterns, not by gluing pieces together:
+- Give a text its values by name (`tr("hello", "name", user)`), not by gluing pieces together:
   word order changes between languages.
 
 ## Errors
