@@ -120,6 +120,7 @@ string macos_executable(Project* p, string out, string arch, bool dev, List<stri
     host_sources.push(join(p.ui.data, "hosts/apple_gestures.inc"));
     host_sources.push(join(p.ui.data, "hosts/apple_scroll.inc"));
     host_sources.push(join(p.ui.data, "hosts/apple_fetch.inc"));
+    host_sources.push(join(p.ui.data, "hosts/apple_sockets.inc"));
     host_sources.push(join(p.ui.data, "hosts/apple_richtext.inc"));
     host_sources.push(join(p.ui.data, "hosts/commit.h"));
     // the parts host.mm #includes (hosts/macos/*.inc)

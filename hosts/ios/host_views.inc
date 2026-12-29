@@ -447,6 +447,8 @@ static void ui_host_command(int request, int command, int count, const char **st
         startFetch(request, count, strings);
     } else if (command == 16 && count >= 1) {
         aboutFetch(request, strings[0]);
+    } else if (command == 18 && count >= 1) {
+        socketCommand(request, count, strings);
     }
 }
 

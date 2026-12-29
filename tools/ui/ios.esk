@@ -171,6 +171,7 @@ string build_ios(Project* p) {
     host_sources.push(join(p.ui.data, "hosts/apple_gestures.inc"));
     host_sources.push(join(p.ui.data, "hosts/apple_scroll.inc"));
     host_sources.push(join(p.ui.data, "hosts/apple_fetch.inc"));
+    host_sources.push(join(p.ui.data, "hosts/apple_sockets.inc"));
     host_sources.push(join(p.ui.data, "hosts/apple_richtext.inc"));
     bool test = ui_test_build();
     if (test && !dev) { host = join(out, "host-test.o"); }

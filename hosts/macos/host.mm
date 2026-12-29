@@ -673,6 +673,7 @@ static bool ringProp(UiHostNode *node, int code, int value);
 #include "host_props.inc"
 #include "../apple_scroll.inc"
 #include "../apple_fetch.inc"
+#include "../apple_sockets.inc"
 #include "../apple_gestures.inc"
 #include "host_views.inc"
 #include "host_access.inc"
