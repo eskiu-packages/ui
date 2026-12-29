@@ -528,6 +528,7 @@ static const int kUnset = -1000000;
 
 #include "../desktop_scroll.inc"
 #include "host_views.inc"
+#include "host_gestures.inc"
 #include "host_props.inc"
 #include "host_access.inc"
 #include "host_field.inc"

@@ -228,6 +228,8 @@ static void applyProp(Node *node, int code, int value) {
             return GTK_EVENT_CONTROLLER(press);
         });
         break;
+    case 108: pinchListen(node, value != 0); break;
+    case 109: doubleTapListen(node, value != 0); break;
     case 30: node->layoutListening = value != 0; node->reported = false; break;
     case 42: YGNodeStyleSetMinWidth(yoga, value); break;
     case 43: YGNodeStyleSetMaxWidth(yoga, value ? (float)value : YGUndefined); break;
