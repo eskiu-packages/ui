@@ -1,0 +1,100 @@
+// ui_enter and ui_exit: what the host hears as elements come and go.
+// Part of the model tests (tests/model/main.esk imports every part).
+
+List<int> motion_timers;
+
+*Signal<int> motion_items;
+
+*Signal<bool> motion_wrapped;
+
+bool motion_throws;
+
+int motion_cleanups;
+
+// The commit's removal of node `id`: its position, or -1.
+int removal_of(int id) {
+    for (i in 0..mutation_count) { if (mutation_ops[i] == 6 && mutation_ids[i] == id) { return i; } }
+    return -1;
+}
+
+// The last value the commit sends for int prop `prop` of node `id`, or -12345.
+int sent_prop(int id, int prop) {
+    int value = -12345;
+    for (i in 0..mutation_count) {
+        if (mutation_ops[i] == 2 && mutation_ids[i] == id && mutation_kinds[i] == prop) { value = mutation_befores[i]; }
+    }
+    return value;
+}
+
+void Ghost(int which) {
+    Scope("Ghost", key(which)) {
+        use_effect(void() { on_cleanup(void() { if (which == 2) { motion_cleanups++; } }); });
+        ui_enter(Motion{translate_y: 20, ms: 200});
+        ui_exit(Motion{translate_x: 300, ms: 300, easing: EaseIn});
+        Column(Style{opacity: 90, test_id: "card"}) { Text("card"); }
+        if (motion_throws) { throw 3; }
+    }
+}
+
+void motion() {
+    Ui runtime;
+    motion_throws = false;
+    motion_cleanups = 0;
+    ui_init(&runtime, record);
+    ui_set_timer_host(void(int token, int ms, bool repeat) { motion_timers.push(token); }, void(int token) {});
+    ui_mount() {
+        motion_items = use_signal<int>(1);
+        motion_wrapped = use_signal<bool>(true);
+        ErrorBoundary(void(UiError e) { Text("failed"); }) {
+            if (motion_wrapped.get()) {
+                Column(Style{label: "list"}) {
+                    for (i in 0..motion_items.get()) { Ghost(i + 1); }
+                    Text("after");
+                }
+            }
+        }
+    }
+    ui_frame();
+    check(ops[2] > 0 && motion_timers.size == 0 && !ui_frame(), "the app's first frame does not come in");
+    motion_items.set(2);
+    ui_frame();
+    *Node list = find_label(ui.root, "list");
+    *Node card = list.children.data[1].children.data[0];
+    check(sent_prop(card.id, 15) == 0 && sent_prop(card.id, 36) == 20, "a new element starts at the far end");
+    check(ui_frame() && sent_prop(card.id, 15) == 90 && sent_prop(card.id, 36) == 0, "and the next commit brings it in");
+    check(sent_prop(card.id, 39) == 200 && sent_prop(card.id, 110) == 2 && motion_timers.size == 1, "animated");
+    check(!ui_frame() && ui_event_timer(motion_timers.data[0]) && !ui_frame(), "once");
+    // Out: its state goes at once, its picture later.
+    int gone = card.id;
+    int scope = card.parent.id;
+    motion_cleanups = 0; motion_items.set(1);
+    ui_frame();
+    check(motion_cleanups == 1 && list.children.size == 2, "a removed element is gone for the app");
+    check(removal_of(gone) < 0 && removal_of(scope) < 0 && sent_prop(gone, 110) == 1, "the host keeps it, out of the layout");
+    check(sent_prop(gone, 35) == 300 && sent_prop(gone, 15) == 0 && sent_prop(gone, 39) == 300, "on its way out");
+    motion_items.set(2);
+    ui_frame();
+    *Node again = list.children.data[1].children.data[0];
+    check(again.id != gone && again.parent.id != scope, "its id is not given to another meanwhile");
+    check(ui_event_timer(motion_timers.data[1]) && ui_frame() && removal_of(scope) >= 0 && removal_of(gone) > removal_of(scope), "then it is removed");
+    int leaving = again.id;
+    // A parent that goes takes what was leaving with it.
+    motion_cleanups = 0; motion_items.set(1);
+    ui_frame();
+    int last = list.children.data[0].children.data[0].id;
+    int list_id = list.id;
+    motion_wrapped.set(false);
+    ui_frame();
+    check(removal_of(list_id) >= 0 && removal_of(last) > removal_of(list_id) && removal_of(leaving) > removal_of(list_id), "with its parent, at once");
+    motion_wrapped.set(true);
+    ui_frame(); while (ui_frame()) {}
+    // A render that throws: nothing stays behind.
+    list = find_label(ui.root, "list");
+    int kept = list.children.data[0].children.data[0].id;
+    motion_throws = true;
+    motion_items.set(2);
+    ui_frame();
+    check(removal_of(kept) >= 0 && ui.leaving.size == 0 && ui.entering.size == 0, "a rollback removes them at once");
+    motion_timers.free();
+    ui_shutdown(); balanced("motion leak");
+}

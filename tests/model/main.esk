@@ -13,6 +13,7 @@ import "scheduler.esk";
 import "memory.esk";
 import "identity.esk";
 import "elements.esk";
+import "motion.esk";
 import "access.esk";
 import "ergonomics.esk";
 import "lists.esk";
@@ -122,6 +123,7 @@ int main() {
     source_positions(); printf("PASS source positions\n");
     timer_position(); printf("PASS timer position\n");
 #endif
+    motion(); printf("PASS motion\n");
     leak_gate(); printf("PASS leak gates\n");
     return 0;
 }

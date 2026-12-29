@@ -182,6 +182,7 @@ void _ui_rollback(*Node node, int from, int writes, int journal, *_Observer eval
         *Node gone = ui.pass_unmounted.data[i];
         if (ui_known(gone)) { _ui_emit(6, gone, 0); }
     }
+    _ui_leaving_rollback(journal);
     ui_boundary_clear(node);
     ui.discard_from = -1;
 }
@@ -231,6 +232,8 @@ void ui_drop_staged() {
     ui.in_spans = false;
     ui.has_next_spans = false;
     ui.has_next_style = false;
+    ui.has_next_enter = false;
+    ui.has_next_exit = false;
     ui.next_presentation = 0;
     ui.next_appear = 0;
     if (ui.has_next_boundary) {

@@ -195,6 +195,14 @@ struct Ui {
     string locale;
     bool rtl;
     bool in_flight;
+    // Elements on their way in and out (src/core/motion.esk).
+    Motion next_enter;
+    bool has_next_enter;
+    Motion next_exit;
+    bool has_next_exit;
+    int unmounting;
+    List<*Node> entering;
+    List<_Leaving> leaving;
     // Error recovery (src/core/boundary.esk): the nodes unmounted in this frame's renders, so
     // a rollback sends their cut removals again; the commit offset a rollback cuts at (-1
     // outside one); the observer being computed (linked through `below`); the next
@@ -422,7 +430,7 @@ bool ui_frame() {
         }
     }
     ui.dirty_memos.size = 0;
-    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && ui.scroll_moves.size == 0 && ui.text_picks.size == 0 && !_ui_nav_needs()) {
+    if (ui.next_nodes.size == 0 && ui.dirty_effects.size == 0 && ui.commands.len == 0 && ui.scroll_moves.size == 0 && ui.text_picks.size == 0 && !_ui_nav_needs() && !_ui_motion_work()) {
         _ui_free_frame_texts();
         return false;
     }
@@ -474,6 +482,7 @@ bool ui_frame() {
     ui.pass_unmounted.size = 0;
     ui.phase = 0;
     _ui_nav_render();
+    _ui_motion_frame();
     _ui_scroll_frame();
     _ui_selection_frame();
     // Commands asked for since the last frame go after the tree's mutations.
@@ -770,7 +779,7 @@ bool _ui_dispatch_now(*Event event) {
 // and no commit in flight.
 bool ui_needs_frame() {
     if (ui == null || ui.in_flight) { return false; }
-    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || ui.scroll_moves.size > 0 || ui.text_picks.size > 0 || _ui_nav_needs() || _ui_memo_work();
+    return ui.next_nodes.size > 0 || ui.dirty_effects.size > 0 || ui.commands.len > 0 || ui.scroll_moves.size > 0 || ui.text_picks.size > 0 || _ui_motion_work() || _ui_nav_needs() || _ui_memo_work();
 }
 
 // Unmounts the tree, sends the last commit (the renderer must apply it at once) and frees
@@ -827,6 +836,7 @@ void ui_shutdown() {
     ui.native_handlers.free(); _ui_free_pairs(&ui.next_native_props);
     ui.finalizers.free(); ui.events.free();
     ui.pass_unmounted.free();
+    _ui_motion_shutdown();
     if (ui.has_on_error) { ui_release_fallback(ui.on_error); }
     // Texts made since the last frame, and the lists that hold them.
     _ui_free_frame_texts();

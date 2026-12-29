@@ -21,6 +21,14 @@ struct Boundary {
     string path;
 }
 
+// What ui.unmounting says of the node to unmount next: that it goes at once with all it holds, that
+// it may have a way out, that it is in a component whose elements do, or that it is part of an
+// element on its way out (internal).
+const int kGoesAtOnce = 0;
+const int kMayLeave = 1;
+const int kInLeavingScope = 2;
+const int kInLeaving = 3;
+
 // A node of the tree: an element or a scope, with its id and generation, kind, key, props
 // as sent, children, hooks, handlers and the block that renders it (internal).
 struct Node {
@@ -158,6 +166,8 @@ struct Node {
     string test_id;
     // What ui_focus_next, ui_on_focus and FocusGroup gave it, else null (src/core/focus.esk).
     *_NodeFocus focus;
+    // ui_enter and ui_exit (src/core/motion.esk); null without them.
+    *_NodeMotion motion;
 #ifdef UI_SRCLOC
     // Where the element was called from (UiSourceLoc).
     UiSourceLoc at;
@@ -329,7 +339,12 @@ void _ui_run(*Node node) {
     if (node.old_keys.mask != 0) { node.old_keys.free(); }
     if (node.new_keys.mask != 0) { node.new_keys.free(); }
     for (int i = node.children.size - 1; i >= 0; i--) {
-        if (!node.children.data[i].seen) { ui_unmount(node.children.data[i]); }
+        if (node.children.data[i].seen) { continue; }
+        int leaving = ui.leaving.size;
+        ui.unmounting = kMayLeave;
+        ui_unmount(node.children.data[i]);
+        ui.unmounting = kGoesAtOnce;
+        if (ui.leaving.size > leaving) { _ui_leaving_arm(); }
     }
     // Back to front, each child goes before the one after it, which is already placed.
     // The kept children keep their place; when the old ones kept their order, all do.
@@ -374,9 +389,15 @@ void ui_unmount(*Node node) {
     // In a rollback, a node made after the cut never reaches the host: no removal, and its id
     // is free at once.
     bool known = ui_known(node);
-    if (known) { _ui_emit(6, node, 0); }
+    // An element with a way out stays in the host until it is over (src/core/motion.esk).
+    int how = ui.unmounting;
+    if (node.motion != null) { _ui_motion_drop(node); }
+    bool stays = known && _ui_leaves(node);
+    int inside = ui.unmounting;
+    if (known && !stays) { _ui_emit(6, node, 0); }
     if (ui.phase == 1) { ui.pass_unmounted.push(node); }
-    for (int i = node.children.size - 1; i >= 0; i--) { ui_unmount(node.children.data[i]); }
+    for (int i = node.children.size - 1; i >= 0; i--) { ui.unmounting = inside; ui_unmount(node.children.data[i]); }
+    ui.unmounting = how;
     if (node.next) { _ui_drop_from(&ui.next_nodes, node); node.next = false; }
     if (node.render_write) { _ui_drop_from(&ui.render_writes, node); node.render_write = false; }
     if (node.loop_frames > 0) { _ui_drop_from(&ui.looping, node); node.loop_frames = 0; }
@@ -398,7 +419,7 @@ void ui_unmount(*Node node) {
     }
     if (node.kind == 12) { _ui_drop_from(&ui.modals, node); }
     ui.by_id.data[node.id] = null;
-    if (known) { ui.retired_ids.push(node.id); } else { ui.free_ids.push(node.id); }
+    if (stays) {} else if (known) { ui.retired_ids.push(node.id); } else { ui.free_ids.push(node.id); }
     // Every unmount cleanup runs while ALL retired state is still alive. A cleanup
     // may read a signal registered after its own hook, or state in a sibling scope.
     ui.finalizers.push(void() {
@@ -432,6 +453,7 @@ void ui_unmount(*Node node) {
         free(node.grid_columns); free(node.grid_rows); free(node.value); free(node.hint); free(node.spans);
         free(node.test_id);
         _ui_focus_free(node.focus);
+        free(node.motion);
         _ui_free_pairs(&node.native_props);
         ui_release_view(node.on_view);
         if (node.has_on_layout) { ui_release_frame(node.on_layout); }
@@ -694,6 +716,7 @@ bool _ui_same_element(*Node old, bool refresh) {
     if (kind == 6) { ui_prop(node, fresh, 98, ui.next_scroll.horizontal ? 1 : 0, 0); }
     // So is whether the user selects a text or presses its links.
     if (kind == 3) { ui_prop(node, fresh, 103, touch, 0); }
+    if (kind != 0 && (node.motion != null || ui.has_next_enter || ui.has_next_exit)) { style = _ui_motion_style(node, style, fresh); }
     // A transition first, so the changes after it in this commit are animated by it.
     ui_prop(node, fresh, 39, style.transition_ms, 0);
     ui_prop(node, fresh, 40, style.easing, 0);

@@ -121,7 +121,7 @@ string _ui_timer_at(int token, *Node owner) {
 }
 
 bool _ui_dispatch_timer_event(*Event event) {
-    if (_ui_nav_timer(event.id)) { return true; }
+    if (_ui_nav_timer(event.id) || _ui_motion_timer(event.id)) { return true; }
     if (ui.frame_timer != 0 && event.id == ui.frame_timer) { return _ui_run_frames(ui.last_frame_time < 0 ? 0 : ui.last_frame_time + 0.016); }
     for (i in 0..ui.timers.size) {
         *UiTimer timer = ui.timers.data[i];

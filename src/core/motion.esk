@@ -1,0 +1,211 @@
+// Elements that come and go with an animation: ui_enter and ui_exit. The hosts already move
+// opacity and the transforms (Style.transition_ms), so the core sends an entering element as it
+// starts and, in the next commit, as it is; and it holds back the removal of a leaving one
+// until its last move is over.
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// How an element looks at the far end of its way in or out, and how long it takes: `opacity`
+// (percent), `translate_x` and `translate_y` (points), `scale` (percent), `rotate` (degrees),
+// `ms` and `easing` (Easing). Motion{} is a fade.
+struct Motion {
+    int opacity; int translate_x; int translate_y; int scale = 100; int rotate;
+    int ms = 250; int easing = EaseOut;
+}
+
+// For the element right after it: it comes in from `from` when it is made, in the time and along
+// the curve `from` gives. What the app's first frame shows is there at once, and so are the rows
+// of a FlatList or SectionList, which come and go with the scroll.
+void ui_enter(Motion from) { ui.next_enter = from; ui.has_next_enter = true; }
+
+// For the element right after it: when it is removed it goes out to `to` first. It is gone for the
+// app at once (its state, its handlers, its place among its siblings): what moves is its picture,
+// where it was. An element that goes with its parent goes without it, unless what goes is the
+// component (Scope) it is in.
+void ui_exit(Motion to) { ui.next_exit = to; ui.has_next_exit = true; }
+
+// An element's way in and out (internal). `stage` is 1 while it shows as it starts, 2 while it
+// comes in and 0 after; `target` is what its style asks for meanwhile.
+struct _NodeMotion { bool exits; Motion exit; int stage; int sequence; int token; Motion enter; Motion target; }
+
+// Elements on their way out: the ids the host still shows, whose removal goes when the timer
+// `token` fires, or with their parent's (internal).
+struct _Leaving { List<int> ids; int parent; int parent_generation; int ms; int token; int journal; bool due; }
+
+// Whether the rows of a virtual list hold `parent`'s children (internal).
+bool _ui_in_rows(*Node parent) {
+    *Node at = parent;
+    while (at != null && at.kind == 0) { at = at.parent; }
+    return at != null && at.virtual;
+}
+
+// Takes what ui_enter and ui_exit said for `node`, and gives the style to send for it now
+// (internal).
+Style _ui_motion_style(*Node node, Style style, bool fresh) {
+    bool able = node.kind != 11 && node.kind != 12 && node.kind != 14 && ui.has_timer_host && !_ui_in_rows(node.parent);
+    bool enters = ui.has_next_enter && fresh && able && ui.sequence > 0;
+    if (node.motion == null && (enters || (ui.has_next_exit && able))) { node.motion = alloc<_NodeMotion>(1); }
+    *_NodeMotion motion = node.motion;
+    if (motion != null) {
+        motion.exits = ui.has_next_exit && able;
+        motion.exit = ui.next_exit;
+    }
+    if (enters) {
+        motion.enter = ui.next_enter;
+        motion.stage = 1;
+        motion.sequence = ui.sequence;
+        ui.entering.push(node);
+    }
+    ui.has_next_enter = false;
+    ui.has_next_exit = false;
+    if (motion == null || motion.stage == 0) { return style; }
+    motion.target = Motion{opacity: style.opacity, translate_x: style.translate_x, translate_y: style.translate_y,
+        scale: style.scale, rotate: style.rotate, ms: style.transition_ms, easing: style.easing};
+    if (motion.stage == 1) {
+        style.opacity = motion.enter.opacity;
+        style.transition_ms = 0;
+        // With the system's reduce motion, things fade and do not move.
+        if (!ui.reduce_motion) {
+            style.translate_x = motion.enter.translate_x; style.translate_y = motion.enter.translate_y;
+            style.scale = motion.enter.scale; style.rotate = motion.enter.rotate;
+        }
+    } else if (style.transition_ms == 0) {
+        style.transition_ms = motion.enter.ms; style.easing = motion.enter.easing;
+    }
+    return style;
+}
+
+// Sends `node` to `to`, animated (internal).
+void _ui_motion_send(*Node node, Motion to, int ms, int easing, bool moves) {
+    ui_prop(node, false, 39, ms, 0);
+    ui_prop(node, false, 40, easing, 0);
+    ui_prop(node, false, 15, to.opacity, 100);
+    if (!moves) { return; }
+    ui_prop(node, false, 35, to.translate_x, 0);
+    ui_prop(node, false, 36, to.translate_y, 0);
+    ui_prop(node, false, 37, to.scale, 100);
+    ui_prop(node, false, 38, to.rotate, 0);
+}
+
+// Whether `node` goes out with an animation, or an element of it does when it is a component's
+// scope (internal).
+bool _ui_exits(*Node node) {
+    if (node.kind != 0) { return node.motion != null && node.motion.exits; }
+    for (i in 0..node.children.size) { if (_ui_exits(node.children.data[i])) { return true; } }
+    return false;
+}
+
+// Stops the way in of a node that goes (internal).
+void _ui_motion_drop(*Node node) {
+    if (node.motion.stage == 0) { return; }
+    _ui_drop_from(&ui.entering, node);
+    if (node.motion.token != 0) { ui.timer_stop(node.motion.token); }
+    node.motion.stage = 0;
+}
+
+// Decides how `node`, that the host knows, goes: true when it stays in the host for now. It
+// leaves in ui.unmounting what its children are (internal).
+bool _ui_leaves(*Node node) {
+    int how = ui.unmounting;
+    // A modal is a layer of its own: it does not wait for what it was in.
+    bool stays = how == kInLeaving ? node.kind != 12 : how != kGoesAtOnce && _ui_exits(node);
+    if (!stays) { ui.unmounting = kGoesAtOnce; return false; }
+    if (how == kMayLeave) {
+        *Node parent = node.parent;
+        ui.leaving.push(_Leaving{parent: parent.id, parent_generation: parent.generation, journal: ui.pass_unmounted.size});
+    }
+    *_Leaving group = &ui.leaving.data[ui.leaving.size - 1];
+    group.ids.push(node.id);
+    if (how == kInLeaving) { return true; }
+    ui.unmounting = node.kind == 0 ? kInLeavingScope : kInLeaving;
+    // Out of the layout and of the user's reach first, where it is: a component's scope too, whose
+    // box takes its place among the others.
+    _ui_emit_prop(node, 110, 1);
+    if (node.kind != 0) {
+        Motion to = node.motion.exit;
+        if (to.ms > group.ms) { group.ms = to.ms; }
+        _ui_motion_send(node, to, to.ms, to.easing, !ui.reduce_motion);
+    }
+    return true;
+}
+
+// Starts the clock of the group that just began to leave (internal).
+void _ui_leaving_arm() {
+    *_Leaving group = &ui.leaving.data[ui.leaving.size - 1];
+    group.token = ++ui.next_timer;
+    // A little longer than the move, so it is over on the screen.
+    ui.timer_start(group.token, group.ms + 34, false);
+}
+
+// A rollback cut the removals from `journal` on: the groups made since go at once (internal).
+void _ui_leaving_rollback(int journal) {
+    while (ui.leaving.size > 0) {
+        *_Leaving group = &ui.leaving.data[ui.leaving.size - 1];
+        // Groups of earlier frames have started before this frame's journal.
+        if (group.journal < journal) { return; }
+        ui.timer_stop(group.token);
+        for (i in 0..group.ids.size) { ui.retired_ids.push(group.ids.data[i]); }
+        group.ids.free();
+        ui.leaving.size--;
+    }
+}
+
+// Whether a frame is due for an element that comes or goes (internal).
+bool _ui_motion_work() {
+    for (i in 0..ui.entering.size) { if (ui.entering.data[i].motion.stage == 1) { return true; } }
+    for (i in 0..ui.leaving.size) { if (ui.leaving.data[i].due) { return true; } }
+    return false;
+}
+
+// The part of a frame that moves what came in the one before and removes what has gone out
+// (internal).
+void _ui_motion_frame() {
+    for (i in 0..ui.entering.size) {
+        *Node node = ui.entering.data[i];
+        *_NodeMotion motion = node.motion;
+        if (motion.stage != 1 || motion.sequence == ui.sequence) { continue; }
+        motion.stage = 2;
+        // The host takes what it shows as the start (the web would skip it).
+        _ui_emit_prop(node, 110, 2);
+        _ui_motion_send(node, motion.target, motion.enter.ms, motion.enter.easing, true);
+        motion.token = ++ui.next_timer;
+        ui.timer_start(motion.token, motion.enter.ms + 34, false);
+    }
+    for (int i = ui.leaving.size - 1; i >= 0; i--) {
+        *_Leaving group = &ui.leaving.data[i];
+        // The groups of this frame are told apart from later ones' by it (_ui_leaving_rollback).
+        group.journal = -1;
+        *Node parent = ui.by_id.data[group.parent];
+        bool orphan = parent == null || parent.generation != group.parent_generation;
+        if (!group.due && !orphan) { continue; }
+        if (!group.due) { ui.timer_stop(group.token); }
+        for (k in 0..group.ids.size) {
+            ui.commit.u8(6); ui.commit.u32(group.ids.data[k]);
+            ui.retired_ids.push(group.ids.data[k]);
+        }
+        group.ids.free();
+        ui.leaving.remove(i);
+    }
+}
+
+// The timer `token` fired: true when it is one of these (internal).
+bool _ui_motion_timer(int token) {
+    for (i in 0..ui.leaving.size) {
+        if (ui.leaving.data[i].token == token) { ui.leaving.data[i].due = true; return true; }
+    }
+    for (i in 0..ui.entering.size) {
+        *_NodeMotion motion = ui.entering.data[i].motion;
+        if (motion.token != token) { continue; }
+        motion.stage = 0;
+        motion.token = 0;
+        ui.entering.remove(i);
+        return true;
+    }
+    return false;
+}
+
+// Frees the lists (internal).
+void _ui_motion_shutdown() {
+    for (i in 0..ui.leaving.size) { ui.leaving.data[i].ids.free(); }
+    ui.leaving.free();
+    ui.entering.free();
+}
