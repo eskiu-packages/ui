@@ -260,6 +260,34 @@ int gesture_phases;
 int gesture_long;
 bool gesture_inside;
 
+Pinch pinch_last;
+int pinch_phases;
+int double_taps;
+*Signal<bool> pinch_off;
+
+// pinch and double_tap, their steps and what a disabled element does with them.
+void driver_pinch() {
+    Ui runtime;
+    ui_init(&runtime, record);
+    pinch_phases = 0; double_taps = 0;
+    ui_mount() {
+        *Signal<bool> disabled = use_signal<bool>(false);
+        pinch_off = disabled;
+        ui_on_pinch(void(Pinch p) { pinch_phases++; pinch_last = p; });
+        ui_on_double_tap(void(int x, int y) { double_taps++; });
+        Row(Style{test_id: "photo", disabled: disabled.get()}) { TextWith(Style{test_id: "caption"}, "Photo"); }
+    }
+    ui_frame();
+    check(has(drive("{\"op\": \"pinch\", \"target\": \"caption\", \"dx\": 250, \"dy\": -90}"), "\"ok\": true"), "pinch");
+    check(pinch_phases == 7 && pinch_last.phase == PanEnded && pinch_last.scale == 2.5 && pinch_last.rotation == -90.0,
+        "began, five moves and the end at the scale and the rotation");
+    check(has(drive("{\"op\": \"double_tap\", \"target\": \"photo\"}"), "\"ok\": true") && double_taps == 1, "double tap");
+    pinch_off.set(true);
+    ui_frame();
+    check(has(drive("{\"op\": \"pinch\", \"target\": \"photo\", \"dx\": 50}"), "disabled") && pinch_phases == 7, "a disabled element");
+    ui_shutdown(); balanced("pinch leak");
+}
+
 // drag, long_press and hover reach the nearest listener around the element named.
 void driver_gestures() {
     Ui runtime;
@@ -280,6 +308,7 @@ void driver_gestures() {
     check(has(drive("{\"op\": \"drag\", \"target\": \"plain\", \"dx\": 10, \"dy\": 0}"), "has ui_on_pan"),
         "a drag on an element nothing listens around says so");
     ui_shutdown(); balanced("gestures leak");
+    driver_pinch();
 }
 
 // `state` lists the app's signals, not the ones use_animated keeps for itself.

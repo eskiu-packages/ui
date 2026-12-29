@@ -117,7 +117,8 @@ string _ui_driver_answer(*JsonValue request, string source) {
         return _ui_drv.out.data;
     }
     // Gestures, carried out by the core as the host would report them (gestures.esk).
-    if (strcmp(op, "drag") == 0 || strcmp(op, "long_press") == 0 || strcmp(op, "hover") == 0) {
+    if (strcmp(op, "drag") == 0 || strcmp(op, "long_press") == 0 || strcmp(op, "hover") == 0
+        || strcmp(op, "pinch") == 0 || strcmp(op, "double_tap") == 0) {
         string where = _ui_driver_text(request, "inside");
         return _ui_driver_gesture(op, _ui_driver_text(request, "target"), (int)_ui_driver_number(request, "dx", 0),
             (int)_ui_driver_number(request, "dy", 0), (int)_ui_driver_number(request, "ms", 300),

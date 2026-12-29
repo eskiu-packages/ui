@@ -6,8 +6,9 @@
 int agent_arity(string op) {
     if (strcmp(op, "tap") == 0 || strcmp(op, "submit") == 0 || strcmp(op, "screenshot") == 0 || strcmp(op, "clock") == 0) { return 1; }
     // `pad`'s words are one argument, the rest of the line: agent_pad_request reads them.
-    if (strcmp(op, "long_press") == 0 || strcmp(op, "pad") == 0) { return 1; }
-    if (strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "hover") == 0 || strcmp(op, "link") == 0) { return 2; }
+    if (strcmp(op, "long_press") == 0 || strcmp(op, "pad") == 0 || strcmp(op, "double_tap") == 0) { return 1; }
+    if (strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "hover") == 0 || strcmp(op, "link") == 0
+        || strcmp(op, "pinch") == 0) { return 2; }
     if (strcmp(op, "drag") == 0) { return 3; }
     return 0;
 }
@@ -80,7 +81,8 @@ string agent_request_text(List<String>* words, String* request) {
         return message.data;
     }
     if (strcmp(op, "tap") == 0 || strcmp(op, "submit") == 0 || strcmp(op, "type") == 0 || strcmp(op, "scroll") == 0 || strcmp(op, "link") == 0
-        || strcmp(op, "drag") == 0 || strcmp(op, "long_press") == 0 || strcmp(op, "hover") == 0) {
+        || strcmp(op, "drag") == 0 || strcmp(op, "long_press") == 0 || strcmp(op, "hover") == 0
+        || strcmp(op, "pinch") == 0 || strcmp(op, "double_tap") == 0) {
         String_append(request, ", \"target\": ");
         serve_json_string(request, words.data[1].data);
     }
@@ -103,6 +105,13 @@ string agent_request_text(List<String>* words, String* request) {
         string space = strchr(rest, ' ');
         if (space != null) { ms = atoi(&space[1]); }
         String_appendf(request, ", \"dx\": %d, \"dy\": %d, \"ms\": %d", atoi(ddx), ddy, ms);
+    }
+    if (strcmp(op, "pinch") == 0) {
+        // PERCENT, and optionally how far it turns in degrees (the last word: "PERCENT DEG").
+        string percent = words.data[2].data;
+        if (atoi(percent) <= 0) { return "pinch takes the scale it ends at in percent (pinch ID 200)"; }
+        string turn = strchr(percent, ' ');
+        String_appendf(request, ", \"dx\": %d, \"dy\": %d", atoi(percent), turn == null ? 0 : atoi(&turn[1]));
     }
     if (strcmp(op, "hover") == 0) {
         string where = words.data[2].data;
