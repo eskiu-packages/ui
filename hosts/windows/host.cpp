@@ -47,6 +47,8 @@ using std::min;
 #include "../layout.h"
 #include "ui_native.h"
 #include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <climits>
 #include <cmath>
 #include <cstdio>

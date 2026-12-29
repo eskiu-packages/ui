@@ -457,6 +457,7 @@ static void relayout() {
 }
 
 #include "host_fetch.inc"
+#include "host_sockets.inc"
 #include "host_requests.inc"
 
 // ---- reload under `ui serve` ----
