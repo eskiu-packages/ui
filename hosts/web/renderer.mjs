@@ -18,6 +18,7 @@ import {scrollProp, layoutStops, moveTo, offsetOf, viewportOf, contentOf} from '
 import {textProp, showRuns} from './richtext.mjs';
 import {createUpdates} from './updates.mjs';
 import {createFetches} from './fetch.mjs';
+import {createSockets} from './sockets.mjs';
 import {FIELD_CSS, fieldProp, setValue, select, watchSelection} from './field.mjs';
 
 // Style.font: a font file loaded once as its own family, with the system font behind it while
@@ -73,13 +74,15 @@ export function uiDispatch(app, id, generation, kind = 1, text = null, value = 0
   else if (kind === 17) app._ui_dispatch_pan(id, generation, value, extra, width, height, more);
   else if (kind === 30) app._ui_dispatch_pinch(id, generation, value, extra, width, height, more);
   else if (kind === 31) app._ui_dispatch_double_tap(id, generation, value, extra);
-  else if (kind === 16) {
+  else if (kind === 16 || kind === 32) {
     const body = typeof text === 'string' ? new TextEncoder().encode(text) : text;
     const pointer = app._malloc(body.length + 1);
     app.HEAPU8.set(body, pointer);
     app.HEAPU8[pointer + body.length] = 0;
-    try { withStrings(app, [extra], headers => app._ui_dispatch_fetch(id, value, pointer, body.length, headers)); }
-    finally { app._free(pointer); }
+    try {
+      if (kind === 32) app._ui_dispatch_socket(id, value, extra, pointer, body.length);
+      else withStrings(app, [extra], headers => app._ui_dispatch_fetch(id, value, pointer, body.length, headers));
+    } finally { app._free(pointer); }
   } else if (kind === 27) app._ui_dispatch_fetch_progress(id, value, extra, width);
   // The bytes a fetch sends, taken from the core.
   else if (kind === 28) {
@@ -586,6 +589,7 @@ export function createHost(root, dispatch, views = {}) {
     else if (c.command === 11) { if (c.strings[0] === '1') splashHeld = splashElement() !== null; else hideSplash(); }
     else if (c.command === 10) fetches.start(c.request, c.strings);
     else if (c.command === 16) fetches.about(c.request, c.strings[0]);
+    else if (c.command === 18) sockets.command(c.request, c.strings);
     else if (c.command === 3) navigate(c.strings);
     else if (c.command === 12) update(c);
     // Once the commit is applied: the element may be new.
@@ -597,6 +601,8 @@ export function createHost(root, dispatch, views = {}) {
   const fetches = createFetches((request, status, body, headers) => dispatch(request, 0, 16, body, status, headers),
     (request, receiving, done, total) => dispatch(request, 0, 27, null, receiving ? 1 : 0, done, total),
     request => dispatch(request, 0, 28));
+  const sockets = createSockets((request, what, code, data) => dispatch(request, 0, 32, data, what, code),
+    id => dispatch(id, 0, 28));
   // The page's URL follows the app's first Navigator: routes are paths under the page's
   // <base> ("/tasks/42" is BASE + "tasks/42"), and each history entry keeps its index in the
   // router's stack, which the browser's back and forward report.
