@@ -13,6 +13,7 @@ import {styleProp, accent, clips, dropImageColor, layoutMotion, appear} from './
 export {applyLocale} from './access.mjs';
 import {createRing, frameOf, reveal, RING_CSS} from './input.mjs';
 export {startInput} from './input.mjs';
+import {createGestures} from './gestures.mjs';
 import {scrollProp, layoutStops, moveTo, offsetOf, viewportOf, contentOf} from './scroll.mjs';
 import {textProp, showRuns} from './richtext.mjs';
 import {createUpdates} from './updates.mjs';
@@ -70,6 +71,8 @@ export function uiDispatch(app, id, generation, kind = 1, text = null, value = 0
   else if (kind === 20) app._ui_dispatch_long_press(id, generation);
   else if (kind === 14) app._ui_dispatch_value(id, generation, value);
   else if (kind === 17) app._ui_dispatch_pan(id, generation, value, extra, width, height, more);
+  else if (kind === 30) app._ui_dispatch_pinch(id, generation, value, extra, width, height, more);
+  else if (kind === 31) app._ui_dispatch_double_tap(id, generation, value, extra);
   else if (kind === 16) {
     const body = typeof text === 'string' ? new TextEncoder().encode(text) : text;
     const pointer = app._malloc(body.length + 1);
@@ -164,82 +167,11 @@ export function createHost(root, dispatch, views = {}) {
   const natives = new Map();
   // The nodes whose frame the app listens to (ui_on_layout), with the frame last reported.
   const layouts = new Map();
-  // Pan listeners (ui_on_pan): a drag past a few pixels, then captured. A press that does
-  // not move stays a click; the click after a drag is swallowed. Vertical touch drags scroll
-  // the page (touch-action: pan-y).
-  function pan(node, on) {
-    node.style.touchAction = on ? 'pan-y' : '';
-    // The listeners stay, and do nothing while it is off.
-    const listens = node.uiPan !== undefined;
-    node.uiPan = on;
-    if (!on || listens) return;
-    let start = null, began = false, samples = [];
-    const send = (phase, e) => {
-      const dx = Math.round(e.clientX - start.x), dy = Math.round(e.clientY - start.y);
-      let vx = 0, vy = 0;
-      if (samples.length > 1) {
-        const [t0, x0, y0] = samples[0], [t1, x1, y1] = samples[samples.length - 1];
-        const dt = Math.max(1, t1 - t0) / 1000;
-        vx = Math.round((x1 - x0) / dt); vy = Math.round((y1 - y0) / dt);
-      }
-      dispatch(...ids(node), 17, null, phase, dx, dy, vx, vy);
-    };
-    node.addEventListener('pointerdown', e => {
-      if (!node.uiPan || e.button > 0) return;
-      start = {x: e.clientX, y: e.clientY}; began = false; samples = [[e.timeStamp, e.clientX, e.clientY]];
-    });
-    node.addEventListener('pointermove', e => {
-      if (!start) return;
-      samples.push([e.timeStamp, e.clientX, e.clientY]);
-      if (samples.length > 5) samples.shift();
-      if (!began && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
-      // Captured only once it is a drag, so a press keeps its click target.
-      if (!began) { began = true; node.setPointerCapture?.(e.pointerId); send(0, e); }
-      send(1, e);
-    });
-    const finish = cancelled => e => {
-      if (!start) return;
-      if (began) { send(cancelled ? 3 : 2, e); node.uiPanned = true; }
-      start = null;
-    };
-    node.addEventListener('pointerup', finish(false));
-    node.addEventListener('pointercancel', finish(true));
-    node.addEventListener('click', e => {
-      if (node.uiPanned) { node.uiPanned = false; e.stopPropagation(); e.preventDefault(); }
-    }, true);
-  }
   // A linear gradient (Style.gradient) from the background color to the end color.
   function paintGradient(node, s) {
     if (!node.uiTo) { s.backgroundImage = ''; return; }
     const from = node.uiFrom ? cssColor(node.uiFrom) : 'transparent';
     s.backgroundImage = `linear-gradient(${node.uiAngle ?? 180}deg, ${from}, ${cssColor(node.uiTo)})`;
-  }
-  // Long press listeners (ui_on_long_press): a pointer held 500 ms, or a right click; the
-  // click that ends a long press is not a press.
-  function longPress(node, on) {
-    if (on && !node.uiLong) {
-      let timer = 0;
-      const cancel = () => { clearTimeout(timer); timer = 0; };
-      const fire = () => { timer = 0; node.uiLongPressed = true; dispatch(...ids(node), 20); };
-      node.uiLong = {
-        down: e => { if (e.button === 0 || e.button === undefined) { cancel(); timer = setTimeout(fire, 500); } },
-        cancel,
-        // A right click is a long press unless the app turned it off (prop 49 = 2).
-        menu: e => { if (!node.uiRightClick) return; e.preventDefault(); cancel(); dispatch(...ids(node), 20); },
-        click: e => { if (node.uiLongPressed) { node.uiLongPressed = false; e.stopPropagation(); e.preventDefault(); } },
-      };
-      node.addEventListener('pointerdown', node.uiLong.down);
-      for (const name of ['pointerup', 'pointerleave', 'pointercancel']) node.addEventListener(name, node.uiLong.cancel);
-      node.addEventListener('contextmenu', node.uiLong.menu);
-      node.addEventListener('click', node.uiLong.click, true);
-    } else if (!on && node.uiLong) {
-      node.uiLong.cancel();
-      node.removeEventListener?.('pointerdown', node.uiLong.down);
-      for (const name of ['pointerup', 'pointerleave', 'pointercancel']) node.removeEventListener?.(name, node.uiLong.cancel);
-      node.removeEventListener?.('contextmenu', node.uiLong.menu);
-      node.removeEventListener?.('click', node.uiLong.click, true);
-      node.uiLong = null;
-    }
   }
   // Hover listeners (ui_on_hover): a pointer entering and leaving the node.
   function hover(node, on) {
@@ -311,6 +243,7 @@ export function createHost(root, dispatch, views = {}) {
     });
   }
   const ids = node => [Number(node.dataset.uiId), Number(node.dataset.generation)];
+  const {pan, longPress, pinch, doubleTap} = createGestures(dispatch, ids);
   // A press goes to the innermost button or pressable; a switch reports through change.
   root.addEventListener('click', event => {
     const node = listening(event, 'button[data-ui-id], div[data-ui-id]');
@@ -506,11 +439,13 @@ export function createHost(root, dispatch, views = {}) {
         const next = setMultiline(node, value !== 0, nodes);
         if (next === node) break;
         // The listeners of the element it replaces, on the new one.
-        const {uiPan, uiLong, uiHover} = node;
-        for (const key of ['uiPan', 'uiLong', 'uiHover']) delete next[key];
+        const {uiPan, uiLong, uiHover, uiPinch, uiDouble} = node;
+        for (const key of ['uiPan', 'uiLong', 'uiHover', 'uiPinch', 'uiDouble']) delete next[key];
         if (uiPan) pan(next, true);
         if (uiLong) longPress(next, true);
         if (uiHover) hover(next, true);
+        if (uiPinch) pinch(next, true);
+        if (uiDouble) doubleTap(next, true);
         break;
       }
       case 69: aria(node, 'autocapitalize', CAPITALIZE[value] ?? null); break;
@@ -534,6 +469,8 @@ export function createHost(root, dispatch, views = {}) {
       case 31: hover(node, value !== 0); break;
       case 49: longPress(node, value !== 0); node.uiRightClick = value === 1; break;
       case 41: pan(node, value !== 0); break;
+      case 108: pinch(node, value !== 0); break;
+      case 109: doubleTap(node, value !== 0); break;
       case 42: s.minWidth = value ? `${value}px` : '0'; break;
       case 43: s.maxWidth = value ? `${value}px` : ''; break;
       case 44: s.minHeight = value ? `${value}px` : '0'; break;
