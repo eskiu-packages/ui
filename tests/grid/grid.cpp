@@ -129,7 +129,40 @@ static void rightToLeft() {
     ui_grid_containers() = 0;
 }
 
+// An item on its way out (prop 110) stays put while the ones after it take its place.
+static void leaving() {
+    YGNodeRef root = YGNodeNew();
+    prop(root, 4, 200);
+    YGNodeRef column = box(root, 0, 0);
+    prop(column, 1, 10); prop(column, 2, 5);
+    YGNodeStyleSetBorder(column, YGEdgeAll, 2);
+    YGNodeRef a = box(column, 0, 20), b = box(column, 50, 30), c = box(column, 0, 20);
+    YGNodeStyleSetMargin(b, YGEdgeLeft, 4);
+    ui_grid_calculate(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    expect("leaving before", b, 11, 37, 50, 30);
+    prop(b, 110, 1);
+    ui_grid_calculate(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    expect("leaving", b, 11, 37, 50, 30);
+    expect("leaving first", a, 7, 7, 186, 20);
+    expect("leaving next", c, 7, 37, 186, 20);
+    // The same in a grid.
+    YGNodeRef grid = box(root, 0, 0);
+    prop(grid, 1, 0);
+    ui_grid_tracks(grid, 6, "50 1fr");
+    YGNodeRef d = box(grid, 0, 20), e = box(grid, 0, 20);
+    ui_grid_calculate(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    expect("grid leaving before", d, 0, 0, 50, 20);
+    prop(d, 110, 1);
+    ui_grid_calculate(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    expect("grid leaving", d, 0, 0, 50, 20);
+    expect("grid leaving next", e, 0, 0, 50, 20);
+    YGNodeFreeRecursive(root);
+    ui_grid_table().clear();
+    ui_grid_containers() = 0;
+}
+
 int main() {
+    leaving();
     scene();
     tracks();
     rightToLeft();

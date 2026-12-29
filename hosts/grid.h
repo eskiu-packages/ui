@@ -43,9 +43,35 @@ static inline UiGridInfo *ui_grid_find(YGNodeRef node) {
     return it == table.end() ? nullptr : &it->second;
 }
 
+// Prop 110 at 1: the node is on its way out (ui_exit). It stays where the last layout put it,
+// out of its siblings' way.
+static inline void ui_grid_pin(YGNodeRef node) {
+    YGNodeRef parent = YGNodeGetParent(node);
+    float width = YGNodeLayoutGetWidth(node), height = YGNodeLayoutGetHeight(node);
+    if (!parent || std::isnan(width) || std::isnan(height)) return;
+    float left = YGNodeLayoutGetLeft(node) - YGNodeLayoutGetBorder(parent, YGEdgeLeft);
+    float top = YGNodeLayoutGetTop(node) - YGNodeLayoutGetBorder(parent, YGEdgeTop);
+    YGNodeStyleSetPositionType(node, YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(node, YGEdgeLeft, left);
+    YGNodeStyleSetPosition(node, YGEdgeTop, top);
+    YGNodeStyleSetPosition(node, YGEdgeRight, YGUndefined);
+    YGNodeStyleSetPosition(node, YGEdgeBottom, YGUndefined);
+    for (YGEdge side : {YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft}) YGNodeStyleSetMargin(node, side, 0);
+    YGNodeStyleSetAspectRatio(node, YGUndefined);
+    YGNodeStyleSetFlexGrow(node, 0);
+    YGNodeStyleSetMinWidth(node, 0); YGNodeStyleSetMaxWidth(node, YGUndefined);
+    YGNodeStyleSetMinHeight(node, 0); YGNodeStyleSetMaxHeight(node, YGUndefined);
+    YGNodeStyleSetWidth(node, width);
+    YGNodeStyleSetHeight(node, height);
+    // A grid leaves it alone from now on.
+    if (UiGridInfo *info = ui_grid_find(node)) { info->absolute = true; info->item = false; }
+    else if (ui_grid_find(parent)) ui_grid_table()[node].absolute = true;
+}
+
 // Records the props the grid reads or overrides: 4 width, 5 height, 24 absolute, 25 to 28
 // the edges, 53 column start, 54 column span, 55 row start, 56 row span.
 static inline void ui_grid_prop(YGNodeRef node, int code, int value) {
+    if (code == 110 && value == 1) { ui_grid_pin(node); return; }
     if (!(code == 4 || code == 5 || (code >= 24 && code <= 28) || (code >= 53 && code <= 56))) return;
     UiGridInfo &info = ui_grid_table()[node];
     if (code == 4 || code == 5) info.size[code - 4] = value;

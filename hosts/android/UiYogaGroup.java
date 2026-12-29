@@ -10,6 +10,9 @@ final class UiYogaGroup extends ViewGroup {
     int nodeId = -1;
     // The size Yoga gave a scroll view's content; 0 for every other group.
     int contentWidth, contentHeight;
+    // On its way out (prop 110): touches go through it.
+    boolean leaves;
+    @Override public boolean dispatchTouchEvent(MotionEvent e) { return !leaves && super.dispatchTouchEvent(e); }
     UiYogaGroup(UiActivity activity) {
         super(activity);
         this.activity = activity;

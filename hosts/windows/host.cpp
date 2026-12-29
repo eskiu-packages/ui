@@ -136,6 +136,8 @@ struct Node {
     double x = 0, y = 0, w = 0, h = 0;
     bool listening = false, layoutListening = false, hoverListening = false, panListening = false, longListening = false;
     bool pinchListening = false, twiceListening = false;
+    // On its way out (prop 110): the pointer goes through it.
+    bool leaves = false;
     int fontSize = 0, fontWeight = 0, textColor = 0;
     std::wstring fontFile;
     int background = 0, gradientTo = 0, gradientAngle = 180, borderWidth = 0, borderColor = 0, radius = 0;

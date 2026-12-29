@@ -272,6 +272,9 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent,
                 node.pan = [[UIPanGestureRecognizer alloc] initWithTarget:events action:@selector(pan:)];
                 [node.view addGestureRecognizer:node.pan];
             }
+        } else if (kind == 110) {
+            // On its way out (hosts/grid.h holds its place): no touches, no VoiceOver.
+            if (before == 1) { node.view.userInteractionEnabled = NO; node.view.accessibilityElementsHidden = YES; }
         } else if (kind == 108 || kind == 109) {
             fingersListen(node, kind, before);
         } else if (kind == 31) {

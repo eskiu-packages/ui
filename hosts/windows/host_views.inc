@@ -353,6 +353,7 @@ static LRESULT CALLBACK nodeSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         LRESULT done = 0;
         if (richMessage(hwnd, node, msg, wParam, lParam, &done)) return done;
     }
+    if (msg == WM_NCHITTEST) if (findUp(owningNode(hwnd), [](Node *n) { return n->leaves; })) return HTTRANSPARENT;
     // A text or an image lets the pointer through to what is under it, unless it listens to a
     // gesture itself.
     if (Node *node = nodeOf(hwnd); node && (node->kind == 3 || node->kind == 7) &&

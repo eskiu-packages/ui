@@ -265,6 +265,7 @@ extern "C" void ui_host_apply(int op, int id, int generation, int parent, int be
             case 49: node->longListening = v != 0; break;
             case 108: node->pinchListening = v != 0; break;
             case 109: node->twiceListening = v != 0; break;
+            case 110: if (v == 1) node->leaves = true; break;
             case 50: node->gradientTo = v; applyButtonStyle(node); if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE); break;
             case 51: node->gradientAngle = v; if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE); break;
             case 52: node->blur = v; if (node->hwnd) InvalidateRect(node->hwnd, nullptr, FALSE); break;

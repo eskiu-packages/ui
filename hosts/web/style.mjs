@@ -125,3 +125,16 @@ export function appear(modal) {
     panel.animate([{transform: 'scale(0.96)'}, {transform: 'none'}], timing);
   }
 }
+
+// Prop 110 at 1: the node is on its way out (ui_exit). It stays where it is, out of its
+// siblings' way and of the user's.
+export function placeLeaving(node) {
+  if (!node) return;
+  const {width, height} = getComputedStyle(node);
+  node.uiPlace = {left: `${node.offsetLeft}px`, top: `${node.offsetTop}px`, width, height};
+}
+export function pinLeaving(node) {
+  Object.assign(node.style, {position: 'absolute', ...node.uiPlace, right: '', bottom: '',
+    minWidth: '0', minHeight: '0', maxWidth: '', maxHeight: '', margin: '0', flex: 'none', pointerEvents: 'none'});
+  node.inert = true;
+}

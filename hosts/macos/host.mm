@@ -147,9 +147,12 @@ static NSString *roleLabel(NSView *view);
 // Flipped (y down, as Yoga places), layer-backed views.
 @interface UiView : NSView
 @property(nonatomic, strong) NSTrackingArea *hoverArea;
+// On its way out (prop 110): the pointer goes through it.
+@property(nonatomic) bool leaves;
 @end
 @implementation UiView
 - (BOOL)isFlipped { return YES; }
+- (NSView *)hitTest:(NSPoint)point { return self.leaves ? nil : [super hitTest:point]; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];

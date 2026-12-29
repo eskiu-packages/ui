@@ -9,7 +9,7 @@
 // failed (0).
 import {aria, setRole, menuItemRole, disabledAbove, applyDisabled, setMultiline, focusTrap, INPUT_MODES, ENTER_HINTS, CAPITALIZE, AUTOFILL,
   TEXT_ALIGN, applyPadding, maxLines, watchImage} from './access.mjs';
-import {styleProp, accent, clips, dropImageColor, layoutMotion, appear} from './style.mjs';
+import {styleProp, accent, clips, dropImageColor, layoutMotion, appear, placeLeaving, pinLeaving} from './style.mjs';
 export {applyLocale} from './access.mjs';
 import {createRing, frameOf, reveal, RING_CSS} from './input.mjs';
 export {startInput} from './input.mjs';
@@ -471,6 +471,7 @@ export function createHost(root, dispatch, views = {}) {
       case 41: pan(node, value !== 0); break;
       case 108: pinch(node, value !== 0); break;
       case 109: doubleTap(node, value !== 0); break;
+      case 110: if (value === 1) pinLeaving(node); else getComputedStyle(node).opacity; break;
       case 42: s.minWidth = value ? `${value}px` : '0'; break;
       case 43: s.maxWidth = value ? `${value}px` : ''; break;
       case 44: s.minHeight = value ? `${value}px` : '0'; break;
@@ -675,6 +676,8 @@ export function createHost(root, dispatch, views = {}) {
     commit() {
       if (rootId === undefined && nodes.size === 0) adopt();
       motion.snapshot();
+      // Where what leaves is, before anything else in this commit moves it.
+      for (const m of pending) if (m.op === 2 && m.kind === 110 && m.before === 1) placeLeaving(nodes.get(m.id));
       for (const m of pending) {
         if (m.op === 1) {
           if (nodes.has(m.id)) throw new Error(`duplicate node ${m.id}`);

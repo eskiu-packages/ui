@@ -269,6 +269,13 @@ final class UiProps {
             return;
         }
         if (code == 41) { listenPan(id, view, value != 0); return; }
+        if (code == 110) {
+            if (value == 1) {
+                if (view instanceof UiYogaGroup) ((UiYogaGroup)view).leaves = true;
+                view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            }
+            return;
+        }
         if (code == 108 || code == 109) { listenFingers(id, view, code, value != 0); return; }
         if (code == 49) {
             // A long press; consumed, so it is not also a click.

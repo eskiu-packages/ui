@@ -230,6 +230,14 @@ static void applyProp(Node *node, int code, int value) {
         break;
     case 108: pinchListen(node, value != 0); break;
     case 109: doubleTapListen(node, value != 0); break;
+    case 110:
+        // On its way out (hosts/grid.h holds its place): the pointer and the keyboard pass it by.
+        if (value == 1) {
+            gtk_widget_set_can_target(node->box, FALSE);
+            gtk_widget_set_can_focus(node->box, FALSE);
+            gtk_accessible_update_state(GTK_ACCESSIBLE(node->box), GTK_ACCESSIBLE_STATE_HIDDEN, TRUE, -1);
+        }
+        break;
     case 30: node->layoutListening = value != 0; node->reported = false; break;
     case 42: YGNodeStyleSetMinWidth(yoga, value); break;
     case 43: YGNodeStyleSetMaxWidth(yoga, value ? (float)value : YGUndefined); break;
