@@ -207,6 +207,8 @@ the user can grant a permission they denied for good; on the web and the desktop
 nothing.
 `ui_link()` is the link the app was opened with or was last sent, or null: a deep link on
 iOS and Android, the page's URL on the web (reported again when its hash changes).
+`use_link_handler(handler)` sees each link first, and returns true for one that is not a
+screen, like the way back from a payment: neither `ui_link` nor the `Navigator` get it.
 
 ## Alerts
 

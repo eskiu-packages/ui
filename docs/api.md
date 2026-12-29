@@ -2112,6 +2112,7 @@ struct Ui {
     List<_PendingCache> caching;
     int next_request;
     List<*_BackEntry> back_handlers;
+    List<*_LinkEntry> link_handlers;
     List<*Node> modals;
     string link;
     Window window;
@@ -4485,6 +4486,16 @@ bool ui_back()
 
 The host's back press: the newest modal's request to close, else the back handlers
 from the newest; false lets the platform go back.
+
+### use_link_handler
+
+```eskiu
+void use_link_handler(escaping fn(string)->bool handler)
+```
+
+Gets each link the app is sent, before ui_link and the Navigator do, while the scope is
+mounted. It returns true for a link it keeps, which nothing else then sees: the way back from
+a sign-in, a payment. The newest handler goes first; the link is borrowed for the call.
 
 ### ui_set_link
 
