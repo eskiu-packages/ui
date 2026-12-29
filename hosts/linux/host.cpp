@@ -22,6 +22,7 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -29,6 +30,7 @@
 #include <vector>
 #include <functional>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #ifdef __linux__
@@ -536,6 +538,7 @@ static bool quitting;
 #include "host_pads.inc"
 #include "host_gamepad.inc"
 #include "host_fetch.inc"
+#include "host_sockets.inc"
 #include "host_commit.inc"
 #include "host_main.inc"
 #ifdef UI_TEST

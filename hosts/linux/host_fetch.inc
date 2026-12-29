@@ -12,6 +12,8 @@ struct Curl {
     void (*slistFree)(void *);
     const char *(*strerror)(int);
     int (*globalInit)(long);
+    void *lib;
+    void *symbol(const char *name) { return dlsym(lib, name); }
 };
 static Curl *curl(void) {
     static Curl api;
@@ -27,6 +29,7 @@ static Curl *curl(void) {
     UI_CURL(getinfo, "curl_easy_getinfo") UI_CURL(cleanup, "curl_easy_cleanup") UI_CURL(slistAppend, "curl_slist_append")
     UI_CURL(slistFree, "curl_slist_free_all") UI_CURL(strerror, "curl_easy_strerror") UI_CURL(globalInit, "curl_global_init")
 #undef UI_CURL
+    api.lib = lib;
     api.globalInit(3);
     state = 1;
     return &api;
