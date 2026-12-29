@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ui_enter` and `ui_exit`: elements that come in and go out with a `Motion` (opacity, move, scale,
+  turn), on every host.
 - `ui_on_pinch` (two fingers that pinch or turn, a trackpad's pinch, Ctrl with the wheel) and
   `ui_on_double_tap`, on every host, with `pinch` and `double_tap` in `ui agent` and the UI tests.
 - `ui.toml`: `[android] boot_receivers`, broadcast receivers that run when the device starts.

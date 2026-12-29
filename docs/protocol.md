@@ -89,6 +89,8 @@ it into `Mutation` records for tests and tools.
 | | | 104, 105 | a text input's limit (UTF-16 units the user can type; 0: none; the core cuts too) and read only (1) |
 | | | 106, 107 | its placeholder's color (RGBA, 0: the platform's) and its selection listener (1: report with `ui_dispatch_selection`) |
 | | | 49 | long press listener (1: report a long press) |
+| | | 108, 109 | pinch listener, double tap listener (1) |
+| | | 110 | 1: the node is on its way out (`ui_exit`): it stays where the last layout put it, out of its siblings' way, and takes no input; its removal comes when its motion ends. 2: what it shows now is where the props after it animate from (`ui_enter`) |
 | | | 50 | gradient end color (RGBA, 0: none), from the background color |
 | | | 51 | gradient angle (degrees, as CSS; 180 top to bottom) |
 | | | 52 | backdrop blur radius (points, 0: none) |

@@ -23,9 +23,37 @@ A container takes its content as a block, `escaping fn()->void`. Every element t
 | `ui_on_pan(fn(Pan)->void)` | For the element right after it: a drag on it, from `PanBegan` (past the platform's slop) through `PanMoved` to `PanEnded` or `PanCancelled`, with `dx`, `dy` (points since it began) and `vx`, `vy` (points per second). A press that does not move is still a press, and a drag takes over from a pressable inside. |
 | `ui_on_pinch(fn(Pinch)->void)` | For the element right after it: two fingers that pinch or turn on it, with the same phases, `scale` (1.0 as it began), `rotation` (degrees, clockwise) and the point between them (`x`, `y`, from the element's top left as laid out, without its own transform). See [Pinches and double taps](#pinches-and-double-taps). |
 | `ui_on_double_tap(fn(int, int)->void)` | For the element right after it: two taps or clicks in a row, with the point. A press on it still runs for each tap, without waiting. |
+| `ui_enter(Motion)`, `ui_exit(Motion)` | For the element right after it: how it comes in when it is made and goes out when it is removed. See [Coming and going](#coming-and-going). |
 | `ui_on_long_press(fn()->void)` | For the element right after it: runs when it is held about half a second (a held mouse button on the web, and a right click unless `ui_right_click_long_press = false`). A long press is not also a press. |
 | `ui_on_hover(fn(bool)->void)` | For the element right after it: true when a pointer (a mouse, a trackpad, an iPad's pointer, a stylus) moves over it, false when it leaves. Touch screens have no hover. |
 | `ui_on_layout(fn(Frame)->void)` | For the element right after it: the handler gets its `Frame{x, y, width, height, window_x, window_y}` (points; x and y relative to the parent, the window position from the window's top left, also after a scroll) after each change, as React Native's `onLayout`. |
+
+### Coming and going
+
+A notice that slides up as it appears and fades away as it goes:
+
+```c
+if (notice.get()) {
+    ui_enter(Motion{translate_y: 40});
+    ui_exit(Motion{ms: 180, easing: EaseIn});
+    Row(Style{padding: 12, radius: 10, background: rgb(30, 30, 30)}) { Text("Saved"); }
+}
+```
+
+A `Motion` is how the element looks at the far end: `opacity` (0 unless given), `translate_x`,
+`translate_y`, `scale` and `rotate`, as in `Style`, with `ms` (250) and `easing` (`EaseOut`).
+`Motion{}` is a fade.
+
+- A removed element is gone for the app at once: its state is cleaned up, its handlers stop and the
+  elements after it take its place. Its picture stays where it was until the motion ends.
+- An element that is removed with its parent goes with it, with no motion of its own. A component's
+  `Scope` does not count as a parent: what it shows plays its way out.
+- What the app shows in its first frame is there at once.
+- The rows of a `FlatList` or a `SectionList` do not play them: they come and go with the scroll.
+  Modals and screens have their own transitions.
+- With the system's reduce motion on, elements fade and do not move.
+- On Windows an element is cut at the edge of the one it is in, which may shrink as it leaves. Give
+  that one a size, or use a fade in place of a move.
 
 ### Pinches and double taps
 
