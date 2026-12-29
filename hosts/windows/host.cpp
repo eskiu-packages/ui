@@ -366,6 +366,8 @@ static Gdiplus::GraphicsPath *roundedPath(Gdiplus::RectF r, float radius) {
 static bool paintingBlur;
 static void paintBlur(Node *node, HDC hdc, RECT rect);
 static void paintChildEffects(HWND parent, HDC hdc);
+static Gdiplus::RectF boxOf(Node *node);
+static void paintShadow(Gdiplus::Graphics &g, Node *node, double alpha);
 
 // A node's background (or gradient) and border in its rounded rectangle. `dim` lightens it
 // while a pressable is held.
@@ -401,7 +403,16 @@ static void paintBox(Node *node, HDC hdc, RECT rect, int fill, double dim = 1) {
     g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
     Gdiplus::SolidBrush under(colorOf(backdropOf(node)));
     Gdiplus::RectF r((float)rect.left, (float)rect.top, (float)(rect.right - rect.left), (float)(rect.bottom - rect.top));
-    if (!paintingBlur) g.FillRectangle(&under, r);
+    if (!paintingBlur) {
+        g.FillRectangle(&under, r);
+        // Outside round corners the parent's shadow of this node shows: the same part of it.
+        if (node->shadow && node->radius) {
+            Gdiplus::RectF at = boxOf(node);
+            g.TranslateTransform(-at.X, -at.Y);
+            paintShadow(g, node, 1);
+            g.ResetTransform();
+        }
+    }
     boxOn(g, node, r, fill, dim);
 }
 

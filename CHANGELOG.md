@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Windows: the shadow of a view with round corners was cut square at the corners.
+- `UI_DEV=1 ui build windows` from macOS: the reload DLL failed to link (`_Unwind_Resume` defined twice).
 - The cursor of a TextInput stays where it was when the app changes the text, instead of going to the end (or to
   the start on Windows).
 - macOS: a multiline field draws its background. Linux: a multiline field has a placeholder, and a field's
