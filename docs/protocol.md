@@ -144,6 +144,8 @@ The host calls the bridge, on the UI thread:
 | `ui_request_body_size(request)`, `ui_request_body(request)` | the bytes a fetch sends, for command 10: taken once, the host frees them |
 | `ui_dispatch_answer(request, text)` | the text a request asked for (a paste) |
 | `ui_dispatch_pan(id, gen, phase, dx, dy, vx, vy)` | a drag on a node with a pan handler |
+| `ui_dispatch_pinch(id, gen, phase, scale, rotation, x, y)` | two fingers on a node with a pinch handler (prop 108): the scale in thousandths, the rotation in hundredths of a degree, clockwise, and the point between them from the node's top left |
+| `ui_dispatch_double_tap(id, gen, x, y)` | two taps in a row on a node with a double tap handler (prop 109) |
 | `ui_dispatch_value(id, gen, value)` | the user moved a slider |
 | `ui_dispatch_hover(id, gen, inside)` | a pointer entered (1) or left (0) a node with a hover handler |
 | `ui_dispatch_long_press(id, gen)` | a node with a long press handler was held |

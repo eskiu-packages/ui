@@ -498,7 +498,9 @@ focus does. What to know on each host:
 
 `hosts/scroll.h` has what every native host computes of a scroll alike (its content's size, its
 stops); `hosts/apple_scroll.inc`, `hosts/desktop_scroll.inc`, `hosts/android/UiScrolls.java` and
-`hosts/web/scroll.mjs` are the scrolls of each host. `hosts/apple_fetch.inc` (iOS and macOS), `UiFetch.java`, `host_fetch.inc` (Linux and Windows)
+`hosts/web/scroll.mjs` are the scrolls of each host. `hosts/apple_gestures.inc`, `UiFingers.java`,
+`host_gestures.inc` (Linux and Windows) and `hosts/web/gestures.mjs` are the pinches and double taps
+(the last one also the web's drags and long presses). `hosts/apple_fetch.inc` (iOS and macOS), `UiFetch.java`, `host_fetch.inc` (Linux and Windows)
 and `hosts/web/fetch.mjs` are their requests; `UiField.java`, `host_field.inc` and `hosts/web/field.mjs` a text input's limit, placeholder color and selection. `hosts/apple_input.inc` is iOS's and macOS's part, `hosts/desktop_input.inc` what Linux and Windows
 share (each has its `host_pads.inc`), `hosts/android/UiPads.java` Android's and
 `hosts/web/input.mjs` the web's.

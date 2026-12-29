@@ -21,9 +21,33 @@ A container takes its content as a block, `escaping fn()->void`. Every element t
 | `Scope(name, Key, block)` | A component's own scope: state, identity, and `name` in diagnostics. No view. |
 | `ErrorBoundary(fn(UiError)->void fallback, block)` | Renders `block`; when a render inside it throws, shows `fallback` instead, until `ui_boundary_reset(e.boundary)`. No view. See [Errors](state.md#errors). |
 | `ui_on_pan(fn(Pan)->void)` | For the element right after it: a drag on it, from `PanBegan` (past the platform's slop) through `PanMoved` to `PanEnded` or `PanCancelled`, with `dx`, `dy` (points since it began) and `vx`, `vy` (points per second). A press that does not move is still a press, and a drag takes over from a pressable inside. |
+| `ui_on_pinch(fn(Pinch)->void)` | For the element right after it: two fingers that pinch or turn on it, with the same phases, `scale` (1.0 as it began), `rotation` (degrees, clockwise) and the point between them (`x`, `y`, from the element's top left as laid out, without its own transform). See [Pinches and double taps](#pinches-and-double-taps). |
+| `ui_on_double_tap(fn(int, int)->void)` | For the element right after it: two taps or clicks in a row, with the point. A press on it still runs for each tap, without waiting. |
 | `ui_on_long_press(fn()->void)` | For the element right after it: runs when it is held about half a second (a held mouse button on the web, and a right click unless `ui_right_click_long_press = false`). A long press is not also a press. |
 | `ui_on_hover(fn(bool)->void)` | For the element right after it: true when a pointer (a mouse, a trackpad, an iPad's pointer, a stylus) moves over it, false when it leaves. Touch screens have no hover. |
 | `ui_on_layout(fn(Frame)->void)` | For the element right after it: the handler gets its `Frame{x, y, width, height, window_x, window_y}` (points; x and y relative to the parent, the window position from the window's top left, also after a scroll) after each change, as React Native's `onLayout`. |
+
+### Pinches and double taps
+
+A photo to zoom and turn, that a double tap puts back:
+
+```c
+ui_on_pinch(void(Pinch p) {
+    if (p.phase == PanBegan) { from.set(zoom.get()); turned.set(angle.get()); }
+    zoom.set((int)(from.get() * p.scale));
+    angle.set(turned.get() + (int)p.rotation);
+});
+ui_on_double_tap(void(int x, int y) { zoom.set(100); angle.set(0); });
+Image(Style{test_id: "photo", width: 300, height: 300, scale: zoom.get(), rotate: angle.get()}, "photo.jpg");
+```
+
+- The scale and the rotation start again with each gesture, so the app keeps what the last one
+  ended with, as above.
+- A pinch takes over from a drag: an element with both handlers gets `PanCancelled` in its
+  `ui_on_pan` when the second finger lands, and no press.
+- Both fingers have to be on the element.
+- With a mouse or a trackpad: a trackpad's pinch on macOS, Windows, Linux and the web, and Ctrl with
+  the wheel on Windows, Linux and the web. A trackpad also turns on macOS, Linux and in Safari.
 
 ### Scrolls
 

@@ -1193,6 +1193,14 @@ void ui_release_pan(escaping fn(Pan)->void callback)
 
 Frees an escaping closure of type fn(Pan)->void.
 
+### ui_release_pinch
+
+```eskiu
+void ui_release_pinch(escaping fn(Pinch)->void callback)
+```
+
+Frees an escaping closure of type fn(Pinch)->void.
+
 ### ui_release_selection
 
 ```eskiu
@@ -1802,7 +1810,9 @@ on the node, 0 it left), 24 a gamepad button for the app (value the PadButton, e
 25 a button or key the focus navigation took (extra: _ui_dispatch_nav_event), 26 a link of a
 RichText was pressed (text its link), 27 a request's progress (value 1
 receiving; size and total in bytes), 29 a text input's selection moved (value its start and
-extra its end, in bytes of the text; 28 is the web host's). A fetch's body has `size` bytes. An event 4 or 14
+extra its end, in bytes of the text; 28 is the web host's), 30 a pinch (value the phase, extra
+the scale in thousandths, width the rotation in hundredths of a degree, height and extra2 its
+point), 31 a double tap (value its x, extra its y). A fetch's body has `size` bytes. An event 4 or 14
 with extra 1 comes from the navigation: the renderer does not show its value yet. A
 layout's window position is in extra2 and extra3. A user's event (a press, an edit, a
 toggle, a value, a refresh, a gesture, a submit) on a disabled node or one inside a
@@ -1891,6 +1901,10 @@ struct Ui {
     bool has_next_hover;
     fn(Pan)->void next_pan;
     bool has_next_pan;
+    fn(Pinch)->void next_pinch;
+    bool has_next_pinch;
+    fn(int, int)->void next_double_tap;
+    bool has_next_double_tap;
     fn()->void next_long_press;
     bool has_next_long_press;
     fn(string)->void next_submit;
@@ -2134,6 +2148,23 @@ bool ui_event_pan(int id, int generation, int phase, int dx, int dy, int vx, int
 A pan on a node with a pan handler: its phase, the translation since it began and the
 velocity (points, points per second).
 
+### ui_event_pinch
+
+```eskiu
+bool ui_event_pinch(int id, int generation, int phase, int scale, int rotation, int x, int y)
+```
+
+A pinch on a node with a pinch handler: its phase, the scale in thousandths, the rotation in
+hundredths of a degree and its point in the node (points).
+
+### ui_event_double_tap
+
+```eskiu
+bool ui_event_double_tap(int id, int generation, int x, int y)
+```
+
+A node with a double tap handler was tapped twice, at a point in it.
+
 ### ui_event_value
 
 ```eskiu
@@ -2343,7 +2374,7 @@ struct Node {
     string name;
     int gap;
     int padding;
-    int64[108] props;
+    int64[110] props;
     *Node parent;
     List<*Node> children;
     List<*Node> emitted;
@@ -2401,6 +2432,10 @@ struct Node {
     bool has_on_long_press;
     fn(Pan)->void on_pan;
     bool has_on_pan;
+    fn(Pinch)->void on_pinch;
+    bool has_on_pinch;
+    fn(int, int)->void on_double_tap;
+    bool has_on_double_tap;
     fn(string)->void on_submit;
     bool has_on_submit;
     fn(int, int)->void on_selection;
@@ -2617,6 +2652,8 @@ point), 103 what the user does with a Text (1 selects it, 2 presses links in it:
 A text input: 104 most text the user can type (UTF-16 units; 0: no limit), 105 read only (1:
 its text can be selected, not edited), 106 placeholder color (RGBA, 0: the platform's), 107
 selection listener (1: the host reports it with ui_dispatch_selection).
+108 pinch listener (1: the host reports two fingers that pinch or turn with
+ui_dispatch_pinch), 109 double tap listener (1: reported with ui_dispatch_double_tap).
 85 line height (points; 0: the font's), 86 italic (1 or 0), 87 z index (stacking among
 siblings; 0: the children's order), 88 clip (1: what falls outside the box, radius
 included, is hidden), 89 a modal's presentation (Presentation: 0 the whole screen, 1 a
@@ -3090,7 +3127,7 @@ The host's side: the pad's axes as the device gives them, with no dead zone; the
 
 ## `<ui/elements/gestures>`
 
-Gestures: dragging an element.
+Gestures: dragging an element, pinching and turning it with two fingers, tapping it twice.
 Part of `<ui>` (src/ui.esk imports every part; they are not imported alone).
 
 ### PanPhase
@@ -3119,6 +3156,38 @@ void ui_on_pan(escaping fn(Pan)->void handler)
 For the element right after it: `handler` follows a drag on it, from PanBegan (once the
 pointer moved past the platform's slop) through PanMoved to PanEnded or PanCancelled. A press
 that does not move is still a press.
+
+### Pinch
+
+```eskiu
+struct Pinch { int phase; double scale; double rotation; int x; int y; }
+```
+
+Two fingers on an element, as ui_on_pinch reports them: the PanPhase, how much they moved
+apart since it began (`scale`: 1.0 at the start, 2.0 at twice the distance), how far they
+turned (`rotation`: degrees, clockwise) and the point between them, in points from the
+element's top left. A trackpad's pinch and Ctrl with the mouse wheel report the same, around
+the pointer; they turn nothing on Windows and the web.
+
+### ui_on_pinch
+
+```eskiu
+void ui_on_pinch(escaping fn(Pinch)->void handler)
+```
+
+For the element right after it: `handler` follows two fingers that pinch or turn on it, from
+PanBegan through PanMoved to PanEnded or PanCancelled. The scale and the rotation start again
+with each gesture: keep what the last one ended with and multiply (or add) from there.
+
+### ui_on_double_tap
+
+```eskiu
+void ui_on_double_tap(escaping fn(int, int)->void handler)
+```
+
+For the element right after it: `handler` runs when it is tapped or clicked twice in a row,
+with the point, in points from the element's top left. A press on the element still runs for
+each of the two taps, without waiting.
 
 
 ## `<ui/elements/input>`

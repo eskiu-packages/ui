@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ui_on_pinch` (two fingers that pinch or turn, a trackpad's pinch, Ctrl with the wheel) and
+  `ui_on_double_tap`, on every host, with `pinch` and `double_tap` in `ui agent` and the UI tests.
 - `ui.toml`: `[android] boot_receivers`, broadcast receivers that run when the device starts.
 - Gamepads: `use_gamepad` (sticks, triggers and buttons for a `use_frame`), `use_gamepad_button`,
   and `use_input_kind` (touch, pointer, keyboard or gamepad, the last one used). On iOS, macOS,
@@ -54,6 +56,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Windows: drags and long presses on an `Image` or a `Text` reach their handlers.
 - Windows: the shadow of a view with round corners was cut square at the corners.
 - `UI_DEV=1 ui build windows` from macOS: the reload DLL failed to link (`_Unwind_Resume` defined twice).
 - The cursor of a TextInput stays where it was when the app changes the text, instead of going to the end (or to
