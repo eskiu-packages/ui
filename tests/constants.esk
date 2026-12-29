@@ -4,7 +4,62 @@
 #define UI_APP_VERSION "2.1.0"
 #define UI_APP_BUILD "37"
 #define UI_APP_CONFIG(key) if (strcmp(key, "API_URL") == 0) { return "https://api.example.com"; } if (strcmp(key, "MODE") == 0) { return "release \"x\""; }
+#define UI_APP_LANGUAGES 4
+#define UI_APP_LANGUAGE(index) if (index == 0) { return "en"; } if (index == 1) { return "es"; } if (index == 2) { return "es-ES"; } if (index == 3) { return "ru"; }
+#define UI_APP_TEXTS(index) if (index == 0) { return "files#one\t{count} file in {place}\nfiles#other\t{count} files in {place}\nhello\tHello, {name}\nhome.more\tMore\nhome.title\tHome\\nof \\\\ {all\ntasks#one\t{count} task\ntasks#other\t{count} tasks\ntasks#zero\tNothing to do\n"; } if (index == 1) { return "hello\tHola, {name}\nhome.title\tInicio\ntasks#one\t{count} tarea\ntasks#other\t{count} tareas\n"; } if (index == 3) { return "tasks#few\t{count} few\ntasks#many\t{count} many\ntasks#one\t{count} one\ntasks#other\tother\n"; }
 import "../src/ui.esk";
+
+void is(string got, string wanted) {
+    if (got == null || strcmp(got, wanted) != 0) { printf("FAIL \"%s\", not \"%s\"\n", got, wanted); exit(1); }
+}
+
+// The form of each number of `numbers` in the language, joined.
+void forms(string tag, string numbers, string wanted) {
+    String out;
+    int64 n = 0;
+    for (int i = 0; true; i++) {
+        if (numbers[i] >= '0' && numbers[i] <= '9') { n = n * 10 + (numbers[i] - '0'); continue; }
+        String_appendf(&out, "%s%s", out.len > 0 ? " " : "", ui_plural(tag, n));
+        n = 0;
+        if (numbers[i] == 0) { break; }
+    }
+    is(out.data, wanted);
+    String_free(&out);
+}
+
+int renders;
+string shown;
+
+void translations() {
+    Ui runtime;
+    ui_init(&runtime, void(*uint8 data, int len) { ui_complete(ui.sequence); });
+    ui_mount() { renders++; shown = tr("home.title"); }
+    ui_frame();
+    is(shown, "Home\nof \\ {all");
+    is(tr("home"), "home"); is(tr("home.titles"), "home.titles");
+    is(tr("hello", "name", "{name}"), "Hello, {name}");
+    is(tr_count("tasks", 0), "Nothing to do"); is(tr_count("tasks", 1), "1 task"); is(tr_count("tasks", -2), "-2 tasks");
+    is(tr_count("files", 1500, "place", "Docs", "count", "1,500"), "1,500 files in Docs");
+    ui_set_locale("es-MX", false); ui_frame();
+    if (renders != 2) { abort(); }
+    is(shown, "Inicio"); is(ui_language(), "es");
+    is(tr("home.more"), "More"); is(tr_count("tasks", 0), "0 tareas"); is(tr_count("files", 1, "place", "x"), "1 file in x");
+    ui_set_locale("es-ES", false); is(ui_language(), "es-ES");
+    ui_set_locale("eso", false); is(ui_language(), "en");
+    ui_use_language("ru_RU"); ui_frame();
+    if (renders != 3) { printf("FAIL %d renders\n", renders); exit(1); }
+    is(tr_count("tasks", 22), "22 few"); is(tr_count("tasks", 11), "11 many"); is(tr_count("tasks", 0), "0 many");
+    ui_use_language(null); is(ui_language(), "en"); is(ui_language_at(1), "es");
+    if (ui_language_count() != 4 || ui_language_at(4) != null) { abort(); }
+    ui_shutdown();
+    forms("en-US", "0 1 2", "other one other"); forms("ja", "1 2", "other other"); forms("fr", "0 1 2 1000000", "one one other many");
+    forms("pt-BR", "0 1 2", "one one other"); forms("pt-PT", "0 1 2", "other one other");
+    forms("pl", "1 2 5 12 22 21", "one few many many few many"); forms("ru", "1 2 5 11 12 21 22 111", "one few many many many one few many");
+    forms("sr", "1 3 5 11", "one few other other"); forms("cs", "1 4 5", "one few other"); forms("sl", "1 2 3 5 101", "one two few other one");
+    forms("lt", "1 2 10 11 21", "one few other other one"); forms("lv", "0 1 11 21 2", "zero one zero one other");
+    forms("ro", "1 0 19 20 101", "one few few other few"); forms("ar", "0 1 2 3 11 99 100 102 103", "zero one two few many many other other few");
+    forms("he", "1 2 3", "one two other"); forms("ga", "1 2 6 10 11", "one two few many other"); forms("hi", "0 1 2", "one one other");
+}
 
 int main() {
     if (strcmp(ui_app_name(), "Walker") != 0 || strcmp(ui_app_id(), "com.example.walker") != 0) { abort(); }
@@ -12,5 +67,7 @@ int main() {
     if (strcmp(ui_config("API_URL"), "https://api.example.com") != 0) { abort(); }
     if (strcmp(ui_config("MODE"), "release \"x\"") != 0 || ui_config("MISSING") != null) { abort(); }
     printf("PASS app constants\n");
+    translations();
+    printf("PASS translations\n");
     return 0;
 }

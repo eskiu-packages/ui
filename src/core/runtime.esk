@@ -848,6 +848,7 @@ void ui_shutdown() {
     _ui_motion_shutdown();
     if (ui.has_on_error) { ui_release_fallback(ui.on_error); }
     // Texts made since the last frame, and the lists that hold them.
+    _ui_translate_shutdown();
     _ui_free_frame_texts();
     _ui_frame_texts.free(); _ui_frame_strings.free();
 #ifdef UI_TEST

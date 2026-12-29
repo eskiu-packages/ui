@@ -60,6 +60,7 @@ import "elements/animated.esk";
 import "state/strings.esk";
 import "state/lists.esk";
 import "apis/environment.esk";
+import "apis/translate.esk";
 import "apis/actions.esk";
 import "apis/storage.esk";
 import "apis/device.esk";

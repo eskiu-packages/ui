@@ -1,0 +1,320 @@
+// The app's texts in the user's language: tr and tr_count over the files in locales/, which
+// the ui tool checks and compiles in (tools/ui/locales.esk).
+// Part of <ui> (src/ui.esk imports every part; they are not imported alone).
+
+// The languages of the app and their texts, as the tool's entry defines them: the default
+// language is the first. A language's texts are lines "KEY\tTEXT\n" sorted by key, where a
+// plural form's key is "KEY#FORM", and a text's backslashes and line ends are escaped.
+#ifndef UI_APP_LANGUAGES
+#define UI_APP_LANGUAGES 0
+#define UI_APP_LANGUAGE(index)
+#define UI_APP_TEXTS(index)
+#endif
+
+// One language's texts, read the first time it is used: `keys` and `texts` point into `buffer`.
+struct _UiTexts {
+    *char buffer;
+    List<string> keys;
+    List<string> texts;
+}
+
+// By language, null until it is used. They stay until the app stops, so a text tr returned
+// without values is good for that long.
+List<*_UiTexts> _ui_texts;
+
+// The language the app asked for, null for the system's, and the one that gives: an index for
+// ui_language_at, found again when either changes (-1).
+*char _ui_asked_language;
+*char _ui_seen_locale;
+int _ui_language_index = -1;
+
+string _ui_app_texts(int index) {
+    UI_APP_TEXTS(index)
+    return "";
+}
+
+// How many languages the app has in locales/, and the tag of each ("en", "pt-BR"), the
+// default one first: what a screen with a list of languages shows.
+int ui_language_count() { return UI_APP_LANGUAGES; }
+
+// The tag of language `index`, null past the last.
+string ui_language_at(int index) {
+    UI_APP_LANGUAGE(index)
+    return null;
+}
+
+char _ui_tag_char(char c) {
+    if (c >= 'A' && c <= 'Z') { return (char)(c + 32); }
+    return c == '_' ? '-' : c;
+}
+
+// How many characters of the tags `a` and `b` are the same up to a whole part of both: "es"
+// and "es-MX" give 2, "es-ES" and "es-MX" give 2, "en" and "es" give 0.
+int _ui_tags_share(string a, string b) {
+    int whole = 0;
+    for (int i = 0; true; i++) {
+        bool a_ends = a[i] == 0 || a[i] == '-' || a[i] == '_';
+        bool b_ends = b[i] == 0 || b[i] == '-' || b[i] == '_';
+        if (a_ends && b_ends) { whole = i; }
+        if (a[i] == 0 || b[i] == 0 || _ui_tag_char(a[i]) != _ui_tag_char(b[i])) { return whole; }
+    }
+    return whole;
+}
+
+// The app's language nearest to `tag`: the same one, else the one that shares the most of it,
+// the shorter first ("es" before "es-ES" for "es-MX"); the default one when none does.
+int _ui_language_for(string tag) {
+    // Chinese by region, for files named by script.
+    if (_ui_tags_share(tag, "zh-TW") == 5 || _ui_tags_share(tag, "zh-HK") == 5 || _ui_tags_share(tag, "zh-MO") == 5) {
+        for (i in 0..ui_language_count()) { if (_ui_tags_share(ui_language_at(i), "zh-Hant") == 7) { return i; } }
+    }
+    int best = 0;
+    int best_shared = 0;
+    int best_length = 0;
+    for (i in 0..ui_language_count()) {
+        string candidate = ui_language_at(i);
+        int shared = _ui_tags_share(candidate, tag);
+        int length = (int)strlen(candidate);
+        if (shared == 0 || shared < best_shared || (shared == best_shared && length >= best_length)) { continue; }
+        best = i; best_shared = shared; best_length = length;
+    }
+    return best;
+}
+
+int _ui_language() {
+    string wanted = ui_locale();
+    if (_ui_asked_language != null) { wanted = (string)_ui_asked_language; }
+    if (_ui_language_index < 0 || strcmp((string)_ui_seen_locale, wanted) != 0) {
+        free(_ui_seen_locale);
+        _ui_seen_locale = (*char)ui_copy(wanted);
+        _ui_language_index = _ui_language_for(wanted);
+    }
+    return _ui_language_index;
+}
+
+// The tag of the language the app's texts are in: the one of locales/ nearest to the user's
+// ("es" for "es-MX"), or to ui_use_language's. ui_locale() without files. Reading it
+// subscribes.
+string ui_language() {
+    string tag = ui_language_at(_ui_language());
+    return tag == null ? ui_locale() : tag;
+}
+
+// Shows the app in the language `tag` instead of the system's; null goes back to it. What
+// reads the texts renders again. The app keeps the choice itself (ui_storage_set) and calls
+// this in ui_app_start. The layout's direction stays the system's.
+void ui_use_language(string tag) {
+    free(_ui_asked_language);
+    _ui_asked_language = tag == null ? null : (*char)ui_copy(tag);
+    ui.environment.set(ui.environment.value + 1);
+}
+
+*_UiTexts _ui_read_texts(string source) {
+    *_UiTexts out = alloc<_UiTexts>(1);
+    out.buffer = alloc<char>((int)strlen(source) + 1);
+    int at = 0;
+    int start = 0;
+    bool in_text = false;
+    for (int i = 0; source[i] != 0; i++) {
+        char c = source[i];
+        if (c == '\t' && !in_text) {
+            out.keys.push((string)&out.buffer[start]);
+            in_text = true;
+        } else if (c == '\n') {
+            out.texts.push((string)&out.buffer[start]);
+            in_text = false;
+        } else {
+            if (c == '\\' && source[i + 1] != 0) { i++; c = source[i] == 'n' ? '\n' : source[i]; }
+            out.buffer[at] = c;
+            at++;
+            continue;
+        }
+        out.buffer[at] = (char)0;
+        at++;
+        start = at;
+    }
+    return out;
+}
+
+// The text of `key` with the plural form `form` (null for a plain one) in language `index`.
+string _ui_text_in(int index, string key, string form) {
+    if (index >= ui_language_count()) { return null; }
+    while (_ui_texts.size < ui_language_count()) { _ui_texts.push(null); }
+    if (_ui_texts.data[index] == null) { _ui_texts.data[index] = _ui_read_texts(_ui_app_texts(index)); }
+    *_UiTexts texts = _ui_texts.data[index];
+    int length = (int)strlen(key);
+    int low = 0;
+    int high = texts.keys.size - 1;
+    while (low <= high) {
+        int middle = (low + high) / 2;
+        string found = texts.keys.data[middle];
+        // `found` against "KEY" or "KEY#FORM", without joining them.
+        int order = strncmp(found, key, (size_t)length);
+        if (order == 0) {
+            if (form == null) { order = found[length] == 0 ? 0 : 1; }
+            else if (found[length] != '#') { order = found[length] < '#' ? -1 : 1; }
+            else { order = strcmp(&found[length + 1], form); }
+        }
+        if (order == 0) { return texts.texts.data[middle]; }
+        if (order < 0) { low = middle + 1; } else { high = middle - 1; }
+    }
+    return null;
+}
+
+// The end of the {name} that starts at `text`[at], or -1 when it is not one.
+int _ui_placeholder(string text, int at, string name) {
+    if (name == null || text[at] != '{') { return -1; }
+    int length = (int)strlen(name);
+    if (strncmp(&text[at + 1], name, (size_t)length) != 0 || text[at + 1 + length] != '}') { return -1; }
+    return at + length + 2;
+}
+
+string _ui_fill(string text, *string names, *string values, int count) {
+    bool any = false;
+    for (i in 0..count) { if (names[i] != null) { any = true; } }
+    if (!any) { return text; }
+    *String out = frame_string();
+    int i = 0;
+    while (text[i] != 0) {
+        int end = -1;
+        for (int k = 0; k < count && end < 0; k++) {
+            end = _ui_placeholder(text, i, names[k]);
+            if (end >= 0 && values[k] != null) { String_append(out, values[k]); }
+        }
+        if (end >= 0) { i = end; continue; }
+        String_push(out, text[i]);
+        i++;
+    }
+    return out.data == null ? "" : out.data;
+}
+
+// The app's text `key` in the user's language, from locales/LANGUAGE.json: `Text(tr("home.title"))`
+// reads {"home": {"title": "Home"}}. Up to three values replace {name}s of the text:
+// `tr("hello", "name", user)` with "Hello, {name}". A text the language lacks comes from the
+// default language, and one no file has is the key itself.
+//
+// With values, the text lives until the end of the frame, as textf's; without, until the app
+// stops. Reading it subscribes, so a change of language renders the reader again.
+string tr(string key, string name = null, string value = null, string name2 = null, string value2 = null,
+          string name3 = null, string value3 = null) {
+    string text = _ui_text_in(_ui_language(), key, null);
+    if (text == null) { text = _ui_text_in(0, key, null); }
+    if (text == null) { return key; }
+    string[3] names = {name, name2, name3};
+    string[3] values = {value, value2, value3};
+    return _ui_fill(text, &names[0], &values[0], 3);
+}
+
+string _ui_plural_text(int index, string key, int64 n) {
+    string text = null;
+    // "zero" is for 0 in any language that gives it.
+    if (n == 0) { text = _ui_text_in(index, key, "zero"); }
+    if (text == null && index < ui_language_count()) { text = _ui_text_in(index, key, ui_plural(ui_language_at(index), n)); }
+    if (text == null) { text = _ui_text_in(index, key, "other"); }
+    return text;
+}
+
+// The app's text `key` for `n` things, in the plural form the language uses for that number:
+// `tr_count("tasks", n)` with {"tasks": {"one": "{count} task", "other": "{count} tasks"}}.
+// {count} is `n`, and two more values can be given as in tr. "zero" is an optional form for 0.
+string tr_count(string key, int64 n, string name = null, string value = null, string name2 = null, string value2 = null) {
+    string text = _ui_plural_text(_ui_language(), key, n);
+    if (text == null) { text = _ui_plural_text(0, key, n); }
+    if (text == null) { return tr(key, name, value, name2, value2); }
+    // A "count" of the app's own (with separators, or in words) comes before the plain one.
+    string[3] names = {name, name2, "count"};
+    string[3] values = {value, value2, textf("%lld", n)};
+    return _ui_fill(text, &names[0], &values[0], 3);
+}
+
+// Whether the language of `tag` is in `list`, language codes separated by spaces.
+bool _ui_language_among(string tag, string list) {
+    int length = 0;
+    while (tag[length] != 0 && tag[length] != '-' && tag[length] != '_') { length++; }
+    int at = 0;
+    while (list[at] != 0) {
+        int end = at;
+        while (list[end] != 0 && list[end] != ' ') { end++; }
+        if (end - at == length) {
+            bool same = true;
+            for (i in 0..length) { if (_ui_tag_char(tag[i]) != list[at + i]) { same = false; } }
+            if (same) { return true; }
+        }
+        at = list[end] == 0 ? end : end + 1;
+    }
+    return false;
+}
+
+// The plural form the language `tag` uses for the whole number `n`: "zero", "one", "two",
+// "few", "many" or "other", by Unicode's CLDR rules. tr_count calls it; an app does when its
+// texts come from elsewhere.
+string ui_plural(string tag, int64 n) {
+    if (n < 0) { n = -n; }
+    int64 ten = n % 10;
+    int64 hundred = n % 100;
+    bool teen = hundred >= 11 && hundred <= 19;
+    if (_ui_language_among(tag, "ja ko zh yue vi th id ms jv su lo my km bo dz ig yo wo sg to")) { return "other"; }
+    if (_ui_language_among(tag, "ru uk be")) {
+        if (ten == 1 && hundred != 11) { return "one"; }
+        return ten >= 2 && ten <= 4 && !(hundred >= 12 && hundred <= 14) ? "few" : "many";
+    }
+    if (_ui_language_among(tag, "sr hr bs sh")) {
+        if (ten == 1 && hundred != 11) { return "one"; }
+        return ten >= 2 && ten <= 4 && !(hundred >= 12 && hundred <= 14) ? "few" : "other";
+    }
+    if (_ui_language_among(tag, "pl")) {
+        if (n == 1) { return "one"; }
+        return ten >= 2 && ten <= 4 && !(hundred >= 12 && hundred <= 14) ? "few" : "many";
+    }
+    if (_ui_language_among(tag, "cs sk")) { return n == 1 ? "one" : n >= 2 && n <= 4 ? "few" : "other"; }
+    if (_ui_language_among(tag, "sl")) {
+        return hundred == 1 ? "one" : hundred == 2 ? "two" : hundred == 3 || hundred == 4 ? "few" : "other";
+    }
+    if (_ui_language_among(tag, "lt")) { return teen || ten == 0 ? "other" : ten == 1 ? "one" : "few"; }
+    if (_ui_language_among(tag, "lv")) { return teen || ten == 0 ? "zero" : ten == 1 ? "one" : "other"; }
+    if (_ui_language_among(tag, "ro mo")) {
+        if (n == 1) { return "one"; }
+        return n == 0 || (hundred >= 1 && hundred <= 19) ? "few" : "other";
+    }
+    if (_ui_language_among(tag, "ar")) {
+        if (n <= 2) { return n == 0 ? "zero" : n == 1 ? "one" : "two"; }
+        return hundred >= 3 && hundred <= 10 ? "few" : hundred >= 11 ? "many" : "other";
+    }
+    if (_ui_language_among(tag, "he iw")) { return n == 1 ? "one" : n == 2 ? "two" : "other"; }
+    if (_ui_language_among(tag, "ga")) {
+        return n == 1 ? "one" : n == 2 ? "two" : n >= 3 && n <= 6 ? "few" : n >= 7 && n <= 10 ? "many" : "other";
+    }
+    if (_ui_language_among(tag, "gd")) {
+        return n == 1 || n == 11 ? "one" : n == 2 || n == 12 ? "two" : n >= 3 && n <= 19 ? "few" : "other";
+    }
+    if (_ui_language_among(tag, "cy")) {
+        return n == 0 ? "zero" : n == 1 ? "one" : n == 2 ? "two" : n == 3 ? "few" : n == 6 ? "many" : "other";
+    }
+    if (_ui_language_among(tag, "mt")) {
+        if (n == 1 || n == 2) { return n == 1 ? "one" : "two"; }
+        return n == 0 || (hundred >= 3 && hundred <= 10) ? "few" : teen ? "many" : "other";
+    }
+    if (_ui_language_among(tag, "is mk")) { return ten == 1 && hundred != 11 ? "one" : "other"; }
+    if (_ui_language_among(tag, "fil tl ceb")) { return ten == 4 || ten == 6 || ten == 9 ? "other" : "one"; }
+    if (_ui_language_among(tag, "fr")) { return n <= 1 ? "one" : n % 1000000 == 0 ? "many" : "other"; }
+    if (_ui_language_among(tag, "pt") && _ui_tags_share(tag, "pt-PT") != 5) {
+        return n <= 1 ? "one" : n % 1000000 == 0 ? "many" : "other";
+    }
+    if (_ui_language_among(tag, "es it ca pt")) { return n == 1 ? "one" : n != 0 && n % 1000000 == 0 ? "many" : "other"; }
+    if (_ui_language_among(tag, "hi bn fa gu kn zu as am hy ff kab ak ln mg nso pa ti wa si")) { return n <= 1 ? "one" : "other"; }
+    return n == 1 ? "one" : "other";
+}
+
+// Frees the texts and the app's choice of language (internal, from ui_shutdown).
+void _ui_translate_shutdown() {
+    for (i in 0.._ui_texts.size) {
+        *_UiTexts texts = _ui_texts.data[i];
+        if (texts == null) { continue; }
+        free(texts.buffer); texts.keys.free(); texts.texts.free();
+        free(texts);
+    }
+    _ui_texts.free();
+    free(_ui_asked_language); _ui_asked_language = null;
+    free(_ui_seen_locale); _ui_seen_locale = null;
+    _ui_language_index = -1;
+}
