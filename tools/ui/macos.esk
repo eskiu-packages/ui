@@ -284,6 +284,7 @@ void macos_bundle(Project* p, string contents, string resources, bool web) {
     String_appendf(&plist, "    <key>CFBundleIdentifier</key>\n    <string>%s</string>\n", xml_escape(p.id.data));
     String_appendf(&plist, "    <key>CFBundleVersion</key>\n    <string>%s</string>\n", xml_escape(app_build(p)));
     String_appendf(&plist, "    <key>CFBundleShortVersionString</key>\n    <string>%s</string>\n", xml_escape(app_version(p)));
+    String_append(&plist, locales_plist(p));
     String_append(&plist, "    <key>LSMinimumSystemVersion</key>\n    <string>11.0</string>\n");
     String_appendf(&plist, "    <key>CFBundleExecutable</key>\n    <string>%s</string>\n", xml_escape(p.name.data));
     if (macos_icon(p, resources) != null) {

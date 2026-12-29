@@ -125,7 +125,7 @@ uint64 serve_signature(Project* p) {
     for (i in 0..p.roots.size) {
         string root = p.roots.data[i].data;
         List<string> dirs;
-        dirs.push("src"); dirs.push("native"); dirs.push("hosts"); dirs.push("assets");
+        dirs.push("src"); dirs.push("native"); dirs.push("hosts"); dirs.push("assets"); dirs.push("locales");
         for (j in 0..dirs.size) {
             string dir = join(root, dirs.data[j]);
             serve_mix_tree(dir);

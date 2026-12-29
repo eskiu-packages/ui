@@ -11,6 +11,7 @@
 import <io>;
 import <string>;
 import <list>;
+import <sort>;
 import <fs>;
 import <process>;
 import <env>;
@@ -31,6 +32,7 @@ import "common.esk";
 import "diagnostics.esk";
 import "config.esk";
 import "native_libs.esk";
+import "locales.esk";
 import "project.esk";
 import "png.esk";
 import "icon.esk";

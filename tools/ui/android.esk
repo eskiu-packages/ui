@@ -250,6 +250,7 @@ string build_android(Project* p) {
     // The icon at each density and the launch theme, as the res/ the manifest names.
     string res = android_icon_res(p, out);
     if (android_splash_res(p, out)) { res = join(out, "res"); }
+    if (android_locales_res(p, out)) { res = join(out, "res"); }
     // `ui object android`, the step of the Gradle project `ui open android` makes: the library,
     // the assets and the icon are what Gradle takes from here; it compiles the Java itself.
     if (ui_object) { return host_library; }
@@ -384,7 +385,7 @@ string android_manifest(Project* p, string setup_classes, bool package) {
     String manifest;
     String_appendf(&manifest, "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"%s>\n"
         "%s%s"
-        "  <application android:label=\"%s\"%s android:theme=\"%s\"%s"
+        "  <application android:label=\"%s\"%s android:theme=\"%s\"%s%s"
         " android:usesCleartextTraffic=\"true\" android:supportsRtl=\"true\">\n"
         "    <activity android:name=\"org.eskiu.ui.UiActivity\" android:exported=\"true\" android:launchMode=\"singleTask\"\n"
         "      android:configChanges=\"uiMode|locale|layoutDirection|fontScale|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density\" >\n"
@@ -395,7 +396,8 @@ string android_manifest(Project* p, string setup_classes, bool package) {
         attribute.data == null ? "" : attribute.data,
         package ? "  <uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"36\"/>\n" : "",
         android_permissions(p), xml_escape(p.display.data), app_icon(p) != null ? " android:icon=\"@mipmap/ic_launcher\"" : "",
-        android_splash_theme(p), package ? " android:debuggable=\"true\"" : "", android_window(p), setup_classes, android_splash_meta(p),
+        android_splash_theme(p), package ? " android:debuggable=\"true\"" : "",
+        locales_plist(p)[0] != 0 ? " android:localeConfig=\"@xml/ui_locales\"" : "", android_window(p), setup_classes, android_splash_meta(p),
         android_scheme(p), android_links(p), android_receivers(p), android_meta_data(p));
     return manifest.data;
 }

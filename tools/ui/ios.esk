@@ -351,9 +351,9 @@ string ios_plist(Project* p, string classes, bool family) {
         "<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string>"
         "<string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string>"
         "<string>UIInterfaceOrientationLandscapeRight</string></array>\n"
-        "%s<key>UiNativeClasses</key><array>%s</array>\n%s%s</dict></plist>\n",
+        "%s%s<key>UiNativeClasses</key><array>%s</array>\n%s%s</dict></plist>\n",
         p.id.data, p.name.data, xml_escape(p.display.data), p.name.data, xml_escape(app_build(p)), xml_escape(app_version(p)),
-        ios_splash_plist(p),
+        locales_plist(p), ios_splash_plist(p),
         family ? "<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>\n" : "",
         classes, ios_plist_entries(p), ios_icon_plist(p));
     return plist.data;

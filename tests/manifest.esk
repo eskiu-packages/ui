@@ -4,6 +4,7 @@
 import <io>;
 import <string>;
 import <list>;
+import <sort>;
 import <fs>;
 import <process>;
 import <env>;
@@ -22,6 +23,7 @@ import "../tools/ui/common.esk";
 import "../tools/ui/diagnostics.esk";
 import "../tools/ui/config.esk";
 import "../tools/ui/native_libs.esk";
+import "../tools/ui/locales.esk";
 import "../tools/ui/project.esk";
 import "../tools/ui/png.esk";
 import "../tools/ui/icon.esk";
@@ -51,6 +53,23 @@ void check(bool ok, string what) {
         printf("FAIL manifest: %s\n", what);
         exit(1);
     }
+}
+
+// locales/: the entry's macros, the default language first, and what the platforms are told.
+void locales(Project* p) {
+    string dir = join(p.root.data, "locales");
+    check(locales_plist(p)[0] == 0 && strstr(android_manifest(p, "", true), "localeConfig") == null, "no locales, nothing said");
+    fs_mkdir_p(dir);
+    fs_write_text(join(dir, "de.json"), "{\"b\": {\"title\": \"Hallo \\\"du\\\"\\nzwei\"}, \"a\": {\"one\": \"{count} Ding\", \"other\": \"{count} Dinge\"}}");
+    fs_write_text(join(dir, "en.json"), "{\"a\": {\"one\": \"{count} thing\", \"other\": \"{count} things\"}, \"b\": {\"title\": \"Hello\"}}");
+    String entry;
+    defer String_free(&entry);
+    locales_entry(p, &entry);
+    check(strcmp(entry.data, "#define UI_APP_LANGUAGES 2\n#define UI_APP_LANGUAGE(index) if (index == 0) { return \"en\"; } if (index == 1) { return \"de\"; }\n"
+        "#define UI_APP_TEXTS(index) if (index == 0) { return \"a#one\t{count} thing\\na#other\t{count} things\\nb.title\tHello\\n\"; }"
+        " if (index == 1) { return \"a#one\t{count} Ding\\na#other\t{count} Dinge\\nb.title\tHallo \\\"du\\\"\\\\nzwei\\n\"; }\n") == 0, "the entry's texts");
+    check(strstr(locales_plist(p), "<string>en</string><string>de</string>") != null, "Info.plist's languages");
+    check(strstr(android_manifest(p, "", true), "android:localeConfig=\"@xml/ui_locales\"") != null, "Android's");
 }
 
 int main() {
@@ -92,6 +111,7 @@ int main() {
     check(strstr(entitlements, "<array><string>group.app</string><string>group.pkg</string></array>") != null, "the packages' arrays together");
     check(strstr(entitlements, "<key>com.apple.developer.associated-domains</key><array><string>applinks:example.com</string>"
         "<string>applinks:*.example.org</string></array>") != null, "the links as associated domains");
+    locales(&p);
     printf("PASS manifest\n");
     return 0;
 }

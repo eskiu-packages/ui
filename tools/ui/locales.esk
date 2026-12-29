@@ -1,0 +1,215 @@
+// The app's texts: locales/LANGUAGE.json checked and written into the build's entry, where
+// tr and tr_count read them (src/apis/translate.esk).
+
+// One text: its key ("home.title", or "tasks#one" for a plural form) and itself.
+struct LocaleText { String key; String text; }
+
+struct Locale { String tag; List<LocaleText> texts; }
+
+void locale_problem(string tag, string key, string problem) {
+    String line;
+    defer String_free(&line);
+    String_appendf(&line, "ui: locales/%s.json: %s%s%s", tag, key, key[0] == 0 ? "" : ": ", problem);
+    fail(line.data);
+}
+
+bool locale_is_form(string name) {
+    return strcmp(name, "zero") == 0 || strcmp(name, "one") == 0 || strcmp(name, "two") == 0 || strcmp(name, "few") == 0
+        || strcmp(name, "many") == 0 || strcmp(name, "other") == 0;
+}
+
+// Whether the object is a text's plural forms: every member is one, with a text.
+bool locale_is_plural(*JsonValue v) {
+    if (v.child == null) { return false; }
+    for (*JsonValue m = v.child; m != null; m = m.next) {
+        if (m.kind != JString || !locale_is_form(m.key.data == null ? "" : m.key.data)) { return false; }
+    }
+    return true;
+}
+
+void locale_add(Locale* self, string key, *JsonValue v, bool form) {
+    if (v.kind == JString) {
+        LocaleText text;
+        String_from(&text.key, key);
+        String_from(&text.text, v.str.data == null ? "" : v.str.data);
+        self.texts.push(text);
+        return;
+    }
+    if (v.kind != JObject) { locale_problem(self.tag.data, key, "a text, its plural forms or a group of texts goes here"); }
+    bool plural = locale_is_plural(v);
+    if (plural && key[0] != 0 && JsonValue_get(v, "other") == null) { locale_problem(self.tag.data, key, "the plural form \"other\" is missing"); }
+    for (*JsonValue m = v.child; m != null; m = m.next) {
+        string name = m.key.data == null ? "" : m.key.data;
+        if (name[0] == 0 || strchr(name, '#') != null || strchr(name, '\\') != null || strchr(name, '\t') != null || strchr(name, '\n') != null) { locale_problem(self.tag.data, name, "a key cannot be empty or have #, \\, tabs or line ends"); }
+        String full;
+        if (key[0] != 0) { String_appendf(&full, "%s%s", key, plural ? "#" : "."); }
+        String_append(&full, name);
+        locale_add(self, full.data, m, plural);
+        String_free(&full);
+    }
+}
+
+*LocaleText locale_find(Locale* self, string key) {
+    for (i in 0..self.texts.size) { if (strcmp(self.texts.data[i].key.data, key) == 0) { return &self.texts.data[i]; } }
+    return null;
+}
+
+// A line about a translation on standard error.
+void locale_note(string format, string tag, string key, string name = null, string base = null) {
+    String line;
+    defer String_free(&line);
+    String_appendf(&line, format, tag, key, name, base);
+    println_err(line.data);
+}
+
+// What a translation most often gets wrong, on standard error; the build goes on, since tr
+// falls back to the default language: a text it lacks, one only it has, and a {name} the
+// default's text does not have. Plural forms differ by language, so "other" stands for them.
+void locale_compare(Locale* self, Locale* base) {
+    for (i in 0..base.texts.size) {
+        string key = base.texts.data[i].key.data;
+        string form = strchr(key, '#');
+        if (form != null && strcmp(form, "#other") != 0) { continue; }
+        if (locale_find(self, key) == null) {
+            String name;
+            String_append_bytes(&name, key, form == null ? base.texts.data[i].key.len : base.texts.data[i].key.len - 6);
+            locale_note("ui: locales/%s.json: no \"%s\"", self.tag.data, name.data);
+            String_free(&name);
+        }
+    }
+    for (i in 0..self.texts.size) {
+        *LocaleText text = &self.texts.data[i];
+        String key;
+        defer String_free(&key);
+        string form = strchr(text.key.data, '#');
+        String_append_bytes(&key, text.key.data, form == null ? text.key.len : text.key.len - (int64)strlen(form));
+        if (form != null) { String_append(&key, "#other"); }
+        *LocaleText from = locale_find(base, key.data);
+        if (from == null) {
+            locale_note("ui: locales/%s.json: \"%s\" is not in locales/%s.json", self.tag.data, text.key.data, base.tag.data);
+            continue;
+        }
+        for (string at = strchr(text.text.data, '{'); at != null; at = strchr(&at[1], '{')) {
+            string end = strchr(at, '}');
+            if (end == null) { break; }
+            String name;
+            String_append_bytes(&name, at, (int64)strlen(at) - (int64)strlen(end) + 1);
+            if (strstr(from.text.data, name.data) == null && strcmp(name.data, "{count}") != 0) {
+                locale_note("ui: locales/%s.json: \"%s\" has %s, and locales/%s.json does not", self.tag.data, text.key.data,
+                    name.data, base.tag.data);
+            }
+            String_free(&name);
+        }
+    }
+}
+
+// The languages in locales/, sorted, the default first: [app] language of ui.toml, else
+// English, else the first by name.
+void locale_tags(Project* self, List<String>* out) {
+    string dir = join(self.root.data, "locales");
+    List<String> files;
+    defer fs_list_free(&files);
+    if (fs_is_dir(dir) != 1) { return; }
+    fs_glob(join(dir, "*.json"), &files);
+    files.sort_by(int(*String a, *String b) { return strcmp(a.data, b.data); });
+    string wanted = self.config.string("app.language");
+    int first = -1;
+    for (i in 0..files.size) {
+        String tag;
+        String_from(&tag, files.data[i].data + strlen(dir) + 1);
+        tag.len -= 5;
+        tag.data[tag.len] = (char)0;
+        if (strcmp(tag.data, wanted == null ? "en" : wanted) == 0) { first = i; }
+        out.push(tag);
+    }
+    if (wanted != null && first < 0) { locale_problem(wanted, "", "[app] language of ui.toml names it, and it is not there"); }
+    if (first > 0) {
+        String tag = out.data[first];
+        for (int i = first; i > 0; i--) { out.data[i] = out.data[i - 1]; }
+        out.data[0] = tag;
+    }
+}
+
+void locale_read(Project* self, string tag, Locale* out) {
+    String path;
+    defer String_free(&path);
+    String_appendf(&path, "%s/locales/%s.json", self.root.data, tag);
+    String_from(&out.tag, tag);
+    String text;
+    defer String_free(&text);
+    if (fs_read_text(path.data, &text) != 0) { locale_problem(tag, "", "cannot be read"); }
+    *JsonValue root = json_parse(text.data == null ? "" : text.data);
+    if (root == null) { locale_problem(tag, "", "is not valid JSON"); }
+    defer JsonValue_free(root);
+    if (root.kind != JObject) { locale_problem(tag, "", "is not an object of texts"); }
+    if (locale_is_plural(root)) { locale_problem(tag, "", "plural forms go inside a text's key"); }
+    locale_add(out, "", root, false);
+    out.texts.sort_by(int(*LocaleText a, *LocaleText b) { return strcmp(a.key.data, b.key.data); });
+}
+
+// The entry's macros of the languages and their texts. Nothing without locales/.
+void locales_entry(Project* self, String* entry) {
+    List<String> tags;
+    defer fs_list_free(&tags);
+    locale_tags(self, &tags);
+    if (tags.size == 0) { return; }
+    String names;
+    String texts;
+    defer { String_free(&names); String_free(&texts); }
+    Locale base;
+    for (i in 0..tags.size) {
+        Locale locale;
+        locale_read(self, tags.data[i].data, &locale);
+        if (i == 0) { base = locale; } else { locale_compare(&locale, &base); }
+        String_appendf(&names, " if (index == %d) { return %s; }", i, esk_literal(tags.data[i].data));
+        String lines;
+        for (j in 0..locale.texts.size) {
+            *LocaleText text = &locale.texts.data[j];
+            String_appendf(&lines, "%s\t", text.key.data);
+            for (int k = 0; k < text.text.len; k++) {
+                char c = text.text.data[k];
+                if (c == '\r') { continue; }
+                if (c == '\n') { String_append(&lines, "\\n"); continue; }
+                if (c == '\\') { String_push(&lines, c); }
+                String_push(&lines, c);
+            }
+            String_push(&lines, '\n');
+        }
+        String_appendf(&texts, " if (index == %d) { return %s; }", i, esk_literal(lines.data == null ? "" : lines.data));
+        String_free(&lines);
+    }
+    String_appendf(entry, "#define UI_APP_LANGUAGES %d\n#define UI_APP_LANGUAGE(index)%s\n#define UI_APP_TEXTS(index)%s\n",
+        tags.size, names.data, texts.data);
+}
+
+// Info.plist's languages, so the system offers them for the app and speaks to it in them.
+string locales_plist(Project* p) {
+    List<String> tags;
+    defer fs_list_free(&tags);
+    locale_tags(p, &tags);
+    if (tags.size == 0) { return ""; }
+    String out;
+    String_appendf(&out, "<key>CFBundleDevelopmentRegion</key><string>%s</string>\n<key>CFBundleLocalizations</key><array>",
+        xml_escape(tags.data[0].data));
+    for (i in 0..tags.size) { String_appendf(&out, "<string>%s</string>", xml_escape(tags.data[i].data)); }
+    String_append(&out, "</array>\n");
+    return out.data;
+}
+
+// The languages Android's settings offer for the app (Android 13), as `out`/res/xml; true
+// when there are any.
+bool android_locales_res(Project* p, string out) {
+    List<String> tags;
+    defer fs_list_free(&tags);
+    locale_tags(p, &tags);
+    string file = join(out, "res/xml/ui_locales.xml");
+    if (tags.size == 0) { fs_remove(file); return false; }
+    fs_mkdir_p(join(out, "res/xml"));
+    String text;
+    defer String_free(&text);
+    String_append(&text, "<locale-config xmlns:android=\"http://schemas.android.com/apk/res/android\">\n");
+    for (i in 0..tags.size) { String_appendf(&text, "  <locale android:name=\"%s\"/>\n", xml_escape(tags.data[i].data)); }
+    String_append(&text, "</locale-config>\n");
+    fs_write_text(file, text.data);
+    return true;
+}
