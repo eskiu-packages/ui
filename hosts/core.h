@@ -36,6 +36,8 @@
     X(void, ui_dispatch_value, (int id, int generation, int value)) \
     X(void, ui_dispatch_answer, (int request, const char *text)) \
     X(void, ui_dispatch_pan, (int id, int generation, int phase, int dx, int dy, int vx, int vy)) \
+    X(void, ui_dispatch_pinch, (int id, int generation, int phase, int scale, int rotation, int x, int y)) \
+    X(void, ui_dispatch_double_tap, (int id, int generation, int x, int y)) \
     X(void, ui_report_data_dir, (const char *path)) \
     X(void, ui_dispatch_fetch, (int request, int status, const char *body, int length, const char *headers)) \
     X(void, ui_dispatch_fetch_progress, (int request, int receiving, double done, double total)) \

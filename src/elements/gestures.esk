@@ -1,4 +1,4 @@
-// Gestures: dragging an element.
+// Gestures: dragging an element, pinching and turning it with two fingers, tapping it twice.
 // Part of <ui> (src/ui.esk imports every part; they are not imported alone).
 
 // A drag's phase, the translation since it began (points) and its velocity (points per second).
@@ -15,4 +15,29 @@ void ui_on_pan(escaping fn(Pan)->void handler) {
     if (ui.has_next_pan) { ui_release_pan(ui.next_pan); }
     ui.next_pan = handler;
     ui.has_next_pan = true;
+}
+
+// Two fingers on an element, as ui_on_pinch reports them: the PanPhase, how much they moved
+// apart since it began (`scale`: 1.0 at the start, 2.0 at twice the distance), how far they
+// turned (`rotation`: degrees, clockwise) and the point between them, in points from the
+// element's top left. A trackpad's pinch and Ctrl with the mouse wheel report the same, around
+// the pointer; they turn nothing on Windows and the web.
+struct Pinch { int phase; double scale; double rotation; int x; int y; }
+
+// For the element right after it: `handler` follows two fingers that pinch or turn on it, from
+// PanBegan through PanMoved to PanEnded or PanCancelled. The scale and the rotation start again
+// with each gesture: keep what the last one ended with and multiply (or add) from there.
+void ui_on_pinch(escaping fn(Pinch)->void handler) {
+    if (ui.has_next_pinch) { ui_release_pinch(ui.next_pinch); }
+    ui.next_pinch = handler;
+    ui.has_next_pinch = true;
+}
+
+// For the element right after it: `handler` runs when it is tapped or clicked twice in a row,
+// with the point, in points from the element's top left. A press on the element still runs for
+// each of the two taps, without waiting.
+void ui_on_double_tap(escaping fn(int, int)->void handler) {
+    if (ui.has_next_double_tap) { ui_release_selection(ui.next_double_tap); }
+    ui.next_double_tap = handler;
+    ui.has_next_double_tap = true;
 }

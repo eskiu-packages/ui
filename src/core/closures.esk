@@ -49,6 +49,9 @@ void ui_release_fetch(escaping fn(FetchResult)->void callback) { free_closure(ca
 // Frees an escaping closure of type fn(Pan)->void.
 void ui_release_pan(escaping fn(Pan)->void callback) { free_closure(callback); }
 
+// Frees an escaping closure of type fn(Pinch)->void.
+void ui_release_pinch(escaping fn(Pinch)->void callback) { free_closure(callback); }
+
 // Frees an escaping closure of type fn(int, int)->void.
 void ui_release_selection(escaping fn(int, int)->void callback) { free_closure(callback); }
 

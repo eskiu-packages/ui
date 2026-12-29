@@ -115,6 +115,21 @@ void ui_dispatch_pan(int id, int generation, int phase, int dx, int dy, int vx, 
     if (ui_needs_frame()) { ui_host_schedule(); }
 }
 
+// Two fingers on a node with a pinch handler: phase (PanPhase), scale in thousandths, rotation
+// in hundredths of a degree (clockwise), and the point between them in the node (points).
+void ui_dispatch_pinch(int id, int generation, int phase, int scale, int rotation, int x, int y) {
+    if (!app_active) { return; }
+    ui_event_pinch(id, generation, phase, scale, rotation, x, y);
+    if (ui_needs_frame()) { ui_host_schedule(); }
+}
+
+// A node with a double tap handler was tapped twice, at a point in it.
+void ui_dispatch_double_tap(int id, int generation, int x, int y) {
+    if (!app_active) { return; }
+    ui_event_double_tap(id, generation, x, y);
+    if (ui_needs_frame()) { ui_host_schedule(); }
+}
+
 // The user moved a Slider to `value`.
 void ui_dispatch_value(int id, int generation, int value) {
     if (!app_active) { return; }

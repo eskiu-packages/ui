@@ -34,7 +34,7 @@ struct Node {
     int gap;
     int padding;
     // The value last sent for each int prop (by code), so only a change is sent again.
-    int64[108] props;
+    int64[110] props;
     *Node parent;
     List<*Node> children;
     List<*Node> emitted;
@@ -111,6 +111,11 @@ struct Node {
     // ui_on_pan's handler.
     fn(Pan)->void on_pan;
     bool has_on_pan;
+    // The handlers of ui_on_pinch and ui_on_double_tap.
+    fn(Pinch)->void on_pinch;
+    bool has_on_pinch;
+    fn(int, int)->void on_double_tap;
+    bool has_on_double_tap;
     // ui_on_submit's handler (a TextInput's return key).
     fn(string)->void on_submit;
     bool has_on_submit;
@@ -433,6 +438,8 @@ void ui_unmount(*Node node) {
         if (node.has_on_hover) { ui_release_bool(node.on_hover); }
         if (node.has_on_long_press) { ui_release_closure(node.on_long_press); }
         if (node.has_on_pan) { ui_release_pan(node.on_pan); }
+        if (node.has_on_pinch) { ui_release_pinch(node.on_pinch); }
+        if (node.has_on_double_tap) { ui_release_selection(node.on_double_tap); }
         if (node.has_on_submit) { ui_release_text(node.on_submit); }
         if (node.has_on_selection) { ui_release_selection(node.on_selection); }
         if (node.has_on_image) { ui_release_bool(node.on_image); }
@@ -628,6 +635,14 @@ bool _ui_same_element(*Node old, bool refresh) {
             fn(Pan)->void old_pan = node.on_pan;
             ui_retire(void() { ui_release_pan(old_pan); });
         }
+        if (node.has_on_pinch) {
+            fn(Pinch)->void old_pinch = node.on_pinch;
+            ui_retire(void() { ui_release_pinch(old_pinch); });
+        }
+        if (node.has_on_double_tap) {
+            fn(int, int)->void old_double_tap = node.on_double_tap;
+            ui_retire(void() { ui_release_selection(old_double_tap); });
+        }
         if (node.has_on_submit) {
             fn(string)->void old_submit = node.on_submit;
             ui_retire(void() { ui_release_text(old_submit); });
@@ -798,6 +813,14 @@ bool _ui_same_element(*Node old, bool refresh) {
     node.on_pan = ui.next_pan;
     ui.has_next_pan = false;
     ui_prop(node, fresh, 41, node.has_on_pan ? 1 : 0, 0);
+    node.has_on_pinch = ui.has_next_pinch;
+    node.on_pinch = ui.next_pinch;
+    ui.has_next_pinch = false;
+    ui_prop(node, fresh, 108, node.has_on_pinch ? 1 : 0, 0);
+    node.has_on_double_tap = ui.has_next_double_tap;
+    node.on_double_tap = ui.next_double_tap;
+    ui.has_next_double_tap = false;
+    ui_prop(node, fresh, 109, node.has_on_double_tap ? 1 : 0, 0);
     node.has_on_submit = ui.has_next_submit;
     node.on_submit = ui.next_submit;
     ui.has_next_submit = false;

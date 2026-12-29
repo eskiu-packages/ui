@@ -20,7 +20,9 @@
 // 25 a button or key the focus navigation took (extra: _ui_dispatch_nav_event), 26 a link of a
 // RichText was pressed (text its link), 27 a request's progress (value 1
 // receiving; size and total in bytes), 29 a text input's selection moved (value its start and
-// extra its end, in bytes of the text; 28 is the web host's). A fetch's body has `size` bytes. An event 4 or 14
+// extra its end, in bytes of the text; 28 is the web host's), 30 a pinch (value the phase, extra
+// the scale in thousandths, width the rotation in hundredths of a degree, height and extra2 its
+// point), 31 a double tap (value its x, extra its y). A fetch's body has `size` bytes. An event 4 or 14
 // with extra 1 comes from the navigation: the renderer does not show its value yet. A
 // layout's window position is in extra2 and extra3. A user's event (a press, an edit, a
 // toggle, a value, a refresh, a gesture, a submit) on a disabled node or one inside a
@@ -130,6 +132,10 @@ struct Ui {
     bool has_next_hover;
     fn(Pan)->void next_pan;
     bool has_next_pan;
+    fn(Pinch)->void next_pinch;
+    bool has_next_pinch;
+    fn(int, int)->void next_double_tap;
+    bool has_next_double_tap;
     fn()->void next_long_press;
     bool has_next_long_press;
     fn(string)->void next_submit;
@@ -503,7 +509,7 @@ bool ui_post(Event event) {
 #ifdef UI_TEST
     // The user's input after a reload: the scopes that mount from now on start afresh.
     int k = event.kind;
-    if (k == 1 || k == 2 || k == 4 || k == 6 || k == 7 || k == 14 || k == 17 || k == 20) { _ui_reload_input(); }
+    if (k == 1 || k == 2 || k == 4 || k == 6 || k == 7 || k == 14 || k == 17 || k == 20 || k == 30 || k == 31) { _ui_reload_input(); }
 #endif
     if (ui.in_flight || ui.phase != 0) {
         if (event.text != null) { event.text = event.size > 0 ? _ui_copy_bytes(event.text, event.size) : ui_copy(event.text); }
@@ -559,6 +565,17 @@ bool ui_event_toggle(int id, int generation, bool on) {
 // velocity (points, points per second).
 bool ui_event_pan(int id, int generation, int phase, int dx, int dy, int vx, int vy) {
     return ui_post(Event{id, generation, 17, phase, null, dx, null, dy, vx, vy});
+}
+
+// A pinch on a node with a pinch handler: its phase, the scale in thousandths, the rotation in
+// hundredths of a degree and its point in the node (points).
+bool ui_event_pinch(int id, int generation, int phase, int scale, int rotation, int x, int y) {
+    return ui_post(Event{id, generation, 30, phase, null, scale, null, rotation, x, y});
+}
+
+// A node with a double tap handler was tapped twice, at a point in it.
+bool ui_event_double_tap(int id, int generation, int x, int y) {
+    return ui_post(Event{id: id, generation: generation, kind: 31, value: x, extra: y});
 }
 
 // The user moved a Slider to `value`.
@@ -622,7 +639,8 @@ bool ui_dispatch_event(*Event event) {
 // True for the events a user's action makes: a press, an edit, a toggle, a refresh, a value,
 // a gesture, a long press, a submit (internal).
 bool _ui_user_event(int kind) {
-    return kind == 1 || kind == 2 || kind == 4 || kind == 7 || kind == 14 || kind == 17 || kind == 20 || kind == 21 || kind == 26;
+    return kind == 1 || kind == 2 || kind == 4 || kind == 7 || kind == 14 || kind == 17 || kind == 20 || kind == 21 || kind == 26
+        || kind == 30 || kind == 31;
 }
 
 // True when node or one of its ancestors is disabled (Style.disabled) (internal).
@@ -705,6 +723,11 @@ bool _ui_dispatch_now(*Event event) {
         node.on_pan(Pan{event.value, event.extra, event.width, event.height, event.extra2});
         return true;
     }
+    if (event.kind == 30 && node.has_on_pinch) {
+        node.on_pinch(Pinch{event.value, event.extra / 1000.0, event.width / 100.0, event.height, event.extra2});
+        return true;
+    }
+    if (event.kind == 31 && node.has_on_double_tap) { node.on_double_tap(event.value, event.extra); return true; }
     if (event.kind == 13 && node.has_on_hover) { node.on_hover(event.value != 0); return true; }
     if (event.kind == 20 && node.has_on_long_press) { node.on_long_press(); return true; }
     if (event.kind == 21 && node.has_on_submit) { node.on_submit(event.text == null ? "" : event.text); return true; }
@@ -771,6 +794,8 @@ void ui_shutdown() {
     if (ui.has_next_hover) { ui_release_bool(ui.next_hover); }
     if (ui.has_next_long_press) { ui_release_closure(ui.next_long_press); }
     if (ui.has_next_pan) { ui_release_pan(ui.next_pan); }
+    if (ui.has_next_pinch) { ui_release_pinch(ui.next_pinch); }
+    if (ui.has_next_double_tap) { ui_release_selection(ui.next_double_tap); }
     if (ui.has_next_submit) { ui_release_text(ui.next_submit); }
     if (ui.has_next_selection) { ui_release_selection(ui.next_selection); }
     if (ui.has_next_image) { ui_release_bool(ui.next_image); }

@@ -67,6 +67,8 @@
 // A text input: 104 most text the user can type (UTF-16 units; 0: no limit), 105 read only (1:
 // its text can be selected, not edited), 106 placeholder color (RGBA, 0: the platform's), 107
 // selection listener (1: the host reports it with ui_dispatch_selection).
+// 108 pinch listener (1: the host reports two fingers that pinch or turn with
+// ui_dispatch_pinch), 109 double tap listener (1: reported with ui_dispatch_double_tap).
 // 85 line height (points; 0: the font's), 86 italic (1 or 0), 87 z index (stacking among
 // siblings; 0: the children's order), 88 clip (1: what falls outside the box, radius
 // included, is hidden), 89 a modal's presentation (Presentation: 0 the whole screen, 1 a
