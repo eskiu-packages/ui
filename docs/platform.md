@@ -316,6 +316,38 @@ stops the request. `Fetched` has `loading`, `ok`, `status`, `body`, `data`, `len
 `error` (`"HTTP 404"` for an answer that is not `2xx`). `reload()` asks again: what there is stays
 until the next good answer, so a list can be shown while it refreshes.
 
+### WebSockets
+
+`use_socket(request, on_message)` keeps a connection open while the block is mounted, for a chat, a
+match or prices that change:
+
+```eskiu
+*Socket chat = use_socket(SocketRequest{url: "wss://example.com/chat"}, void(SocketMessage m) {
+    if (m.kind == SocketText) { add_message(m.text); }
+});
+if (!chat.open) { Text(chat.error == null ? "Connecting" : "No connection, trying again"); }
+Button("Send", void() { Socket_send(chat, "hello"); });
+```
+
+`on_message` gets every `SocketMessage`: `SocketOpened`, `SocketText` (in `text`), `SocketData`
+(`length` bytes in `data`) and `SocketClosed`, with its `code` (1000 a normal end, 1006 a connection
+lost or never made) and the reason in `text`. A connection that ends is made again after 1 second,
+then 2, 4 and up to 30; the block renders again when it opens or closes. Another URL, `protocols` or
+`headers` close it and open the new one, and a null URL has none.
+
+Outside a block, `ui_socket(request, on_message)` opens one and returns its number, for
+`ui_socket_send`, `ui_socket_send_bytes` and `ui_socket_close`. It does not connect again by itself,
+and what is sent before it opens waits for it. A closed socket's handler does not run again.
+
+- A message has up to 64 MB. Pings are answered by the host.
+- `headers` do not reach the server from a web page, which browsers do not allow: send a token in
+  the first message or in the URL.
+- `ws://` follows the same rules as `http://`: iOS refuses it except on the local network. Use
+  `wss://`.
+- The system closes connections while an app is in the background; `use_socket` makes a new one.
+
+A server in Eskiu answers with the standard library's `<websocket>`, from Eskiu 0.19.
+
 ### Cached files
 
 ```eskiu
