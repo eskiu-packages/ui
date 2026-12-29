@@ -28,6 +28,7 @@ final class UiProps {
     // Pull to refresh per scroll: its indicator, over the top of the content.
     final HashMap<Integer, ProgressBar> refreshers = new HashMap<>();
     final HashMap<Integer, UiPanTracker> pans = new HashMap<>();
+    final HashMap<Integer, UiFingers> fingers = new HashMap<>();
     // A slider's minimum, maximum and value: SeekBar counts from 0, so its progress is the value
     // minus the minimum, and it cuts a value over a maximum that has not grown yet.
     final HashMap<Integer, int[]> sliderRanges = new HashMap<>();
@@ -69,13 +70,13 @@ final class UiProps {
         activeScreens.remove(id);
         paints.remove(id); borders.remove(id); fonts.remove(id); italics.remove(id); fontFiles.remove(id); blurs.remove(id); gradients.remove(id); backgrounds.remove(id);
         refreshers.remove(id);
-        shownScreens.remove(id); sliderRanges.remove(id); transforms.remove(id); motions.remove(id); pans.remove(id);
+        shownScreens.remove(id); sliderRanges.remove(id); transforms.remove(id); motions.remove(id); pans.remove(id); fingers.remove(id);
         animated.remove(id); stopFade(id); touches.remove(id); loads.remove(id);
     }
     // Every node's state, when a new build of the app's code starts.
     void clear() {
         paints.clear(); borders.clear(); fonts.clear(); italics.clear(); fontFiles.clear(); blurs.clear(); gradients.clear(); backgrounds.clear();
-        pans.clear(); sliderRanges.clear(); transforms.clear();
+        pans.clear(); fingers.clear(); sliderRanges.clear(); transforms.clear();
         motions.clear(); refreshers.clear(); activeScreens.clear(); leaving.clear();
         animated.clear(); touches.clear(); loads.clear();
         for (android.animation.ValueAnimator fade : fades.values()) fade.cancel();
@@ -93,11 +94,21 @@ final class UiProps {
     private void applyTouch(int id, View view) {
         View.OnTouchListener own = touches.get(id);
         UiPanTracker pan = pans.get(id);
-        if (pan == null) { view.setOnTouchListener(own); return; }
+        UiFingers pair = fingers.get(id);
+        if (pan == null && pair == null) { view.setOnTouchListener(own); return; }
         view.setOnTouchListener((v, e) -> {
-            if (own != null) own.onTouch(v, e);
-            return pan.touch(v, e);
+            boolean taken = own != null && own.onTouch(v, e);
+            if (pair != null && pair.hear(v, e)) return true;
+            // A view that takes no clicks would not hear the rest of the touch.
+            return pan != null ? pan.touch(v, e) : taken || !v.isClickable();
         });
+    }
+    // Props 108 (pinches) and 109 (double taps).
+    private void listenFingers(int id, View view, int code, boolean on) {
+        UiFingers pair = fingers.computeIfAbsent(id, key -> new UiFingers(activity, id));
+        if (code == 108) pair.pinches = on; else pair.taps = on;
+        if (!pair.pinches && !pair.taps) fingers.remove(id);
+        applyTouch(id, view);
     }
     private void listenPan(int id, View view, boolean on) {
         if (on) pans.put(id, new UiPanTracker(activity, id)); else pans.remove(id);
@@ -258,6 +269,7 @@ final class UiProps {
             return;
         }
         if (code == 41) { listenPan(id, view, value != 0); return; }
+        if (code == 108 || code == 109) { listenFingers(id, view, code, value != 0); return; }
         if (code == 49) {
             // A long press; consumed, so it is not also a click.
             view.setOnLongClickListener(value == 0 ? null : v -> {

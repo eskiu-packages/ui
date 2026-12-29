@@ -603,6 +603,12 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_eskiu_ui_UiActivity_nativeReque
     free(bytes);
     return body;
 }
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativePinch(JNIEnv *current, jobject, jint id, jint generation, jint phase, jint scale, jint rotation, jint x, jint y) {
+    env = current; ui_dispatch_pinch(id, generation, phase, scale, rotation, x, y);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativeDoubleTap(JNIEnv *current, jobject, jint id, jint generation, jint x, jint y) {
+    env = current; ui_dispatch_double_tap(id, generation, x, y);
+}
 extern "C" JNIEXPORT void JNICALL Java_org_eskiu_ui_UiActivity_nativePan(JNIEnv *current, jobject, jint id, jint generation, jint phase, jint dx, jint dy, jint vx, jint vy) {
     env = current; ui_dispatch_pan(id, generation, phase, dx, dy, vx, vy);
 }

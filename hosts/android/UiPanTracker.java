@@ -39,6 +39,11 @@ final class UiPanTracker {
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) { down = false; return false; }
         return action == MotionEvent.ACTION_MOVE && past(e);
     }
+    // Another gesture took the touch: the drag is over, and what is left of the touch is not a click.
+    void cancel() {
+        if (panning && activity.active && activity.generations.containsKey(id)) activity.nativePan(id, activity.generations.get(id), 3, 0, 0, 0, 0);
+        panning = false; down = false;
+    }
     boolean touch(View v, MotionEvent e) {
         if (e.getActionMasked() != MotionEvent.ACTION_DOWN || !down) track(e);
         float d = activity.density();

@@ -39,6 +39,9 @@ final class UiYogaGroup extends ViewGroup {
     }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
         UiPanTracker tracker = activity.props.pans.get(nodeId);
+        UiFingers fingers = activity.props.fingers.get(nodeId);
+        // A second finger may land on a different child: the pinch takes both.
+        if (fingers != null && fingers.hear(this, e)) return true;
         return tracker != null && tracker.intercept(e);
     }
     // Android gives the focus to the first view that takes it when a key is pressed after a

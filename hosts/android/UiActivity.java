@@ -54,6 +54,8 @@ public final class UiActivity extends Activity {
     native void nativeFrame(double time);
     native void nativeHover(int id, int generation, int inside);
     native void nativeLongPress(int id, int generation);
+    native void nativePinch(int id, int generation, int phase, int scale, int rotation, int x, int y);
+    native void nativeDoubleTap(int id, int generation, int x, int y);
     native void nativePan(int id, int generation, int phase, int dx, int dy, int vx, int vy);
     native void nativeValue(int id, int generation, int value);
     native void nativeAnswer(int request, String text);
