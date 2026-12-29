@@ -312,6 +312,7 @@ void ui_discard_slots_from(*Node node, int from) {
             _ui_unqueue(slot.observer.kind == 1 ? &ui.dirty_memos : &ui.dirty_effects, slot.observer);
         }
         if (slot.kind == 4) { _ui_drop_back((*_BackEntry)slot.data); }
+        if (slot.kind == 20) { _ui_drop_link((*_LinkEntry)slot.data); }
         if (slot.kind == 5) { _ui_drop_native((*_NativeHandler)slot.data); }
     }
     ui.finalizers.push(void() {

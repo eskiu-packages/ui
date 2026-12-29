@@ -187,6 +187,8 @@ struct Ui {
     int next_request;
     // Back handlers by registration order, and the modals open, by opening order.
     List<*_BackEntry> back_handlers;
+    // The use_link_handler handlers, by registration order.
+    List<*_LinkEntry> link_handlers;
     List<*Node> modals;
     // The last link the app was opened with (Linking), or null.
     string link;
@@ -828,7 +830,7 @@ void ui_shutdown() {
     _ui_frames_shutdown();
     ui.app_state_handlers.free();
     if (ui.has_timer_host) { ui_release_timer_start(ui.timer_start); ui_release_int(ui.timer_stop); }
-    ui.alerts.free(); ui.back_handlers.free();
+    ui.alerts.free(); ui.back_handlers.free(); ui.link_handlers.free();
     for (i in 0..ui.text_requests.size) { ui_release_string(ui.text_requests.data[i].on_text); }
     ui.text_requests.free();
     for (i in 0..ui.fetches.size) { _ui_free_fetch(ui.fetches.data[i]); }

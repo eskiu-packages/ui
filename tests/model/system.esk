@@ -92,6 +92,9 @@ void links_and_status_bar() {
         bar_version = use_signal<int>(0);
         StatusBar(BarLight, bar_version.get() > 0);
         Row(Style{key: key(1)}) { seen_link = ui_link(); }
+        if (bar_version.get() < 2) {
+            Scope("Back", key(2)) { use_link_handler(bool(string link) { return strncmp(link, "eskiu://back", 12) == 0; }); }
+        }
     }
     ui_frame();
     check(count_prop(2, 20) == 1 && prop_value(2, 20) == 1 && count_prop(2, 21) == 1, "status bar style and visibility");
@@ -100,6 +103,13 @@ void links_and_status_bar() {
     ui_set_link("eskiu://todo/3");
     ui_frame();
     check(seen_link != null && strcmp(seen_link, "eskiu://todo/3") == 0, "the link reaches readers");
+    ui_set_link("eskiu://back?code=1");
+    ui_frame();
+    check(strcmp(seen_link, "eskiu://todo/3") == 0, "a link a handler keeps does not");
+    bar_version.set(2); ui_frame();
+    ui_set_link("eskiu://back?code=2");
+    ui_frame();
+    check(strcmp(seen_link, "eskiu://back?code=2") == 0, "until it unmounts");
     ui_shutdown(); balanced("links leak");
 }
 

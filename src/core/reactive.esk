@@ -223,6 +223,7 @@ string ui_hook_name(int kind) {
     if (kind == 17) { return "use_focus_navigation"; }
     if (kind == 18) { return "use_fetch"; }
     if (kind == 19) { return "use_socket"; }
+    if (kind == 20) { return "use_link_handler"; }
     return "use_string";
 }
 

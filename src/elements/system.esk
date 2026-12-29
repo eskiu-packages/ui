@@ -98,8 +98,44 @@ bool ui_back() {
     return false;
 }
 
+// A use_link_handler handler (internal).
+struct _LinkEntry { fn(string)->bool handler; bool removed; }
+
+// Frees a link handler's closure (internal).
+void _ui_release_link(escaping fn(string)->bool handler) { free_closure(handler); }
+
+// Gets each link the app is sent, before ui_link and the Navigator do, while the scope is
+// mounted. It returns true for a link it keeps, which nothing else then sees: the way back from
+// a sign-in, a payment. The newest handler goes first; the link is borrowed for the call.
+void use_link_handler(escaping fn(string)->bool handler) {
+    static int tag;
+    *Slot slot = ui_slot(20, &tag);
+    *_LinkEntry entry = (*_LinkEntry)slot.data;
+    if (entry == null) {
+        entry = alloc<_LinkEntry>(1);
+        slot.data = entry;
+        ui.link_handlers.push(entry);
+        slot.dispose = void() { _ui_drop_link(entry); _ui_release_link(entry.handler); free(entry); };
+    } else { _ui_release_link(entry.handler); }
+    entry.handler = handler;
+}
+
+// Removes a use_link_handler handler (internal).
+void _ui_drop_link(*_LinkEntry entry) {
+    if (entry.removed) { return; }
+    entry.removed = true;
+    for (int i = ui.link_handlers.size - 1; i >= 0; i--) {
+        if (ui.link_handlers.data[i] == entry) { ui.link_handlers.remove(i); break; }
+    }
+}
+
 // The host's side: the link the app was opened with or was sent, read through ui_link.
 void ui_set_link(string url) {
+    if (url != null) {
+        for (int i = ui.link_handlers.size - 1; i >= 0; i--) {
+            if (ui.link_handlers.data[i].handler(url)) { return; }
+        }
+    }
     if (ui.link != null && url != null && strcmp(ui.link, url) == 0) { return; }
     free(ui.link);
     ui.link = url == null ? null : ui_copy(url);
